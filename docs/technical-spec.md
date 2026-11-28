@@ -1,6 +1,6 @@
 # Sidekick: Technical Specification
 
-H Company hackathon build · 28 November 2026 · Implements [product-spec.md](./product-spec.md)
+H Company hackathon build · 28 November 2026 · Implements [product-spec.md](./product-spec.md) · Build plan in [implementation-spec.md](./implementation-spec.md)
 
 API details below were checked against vendor documentation on 28 November 2026. Items that could not be confirmed are listed in [section 15](#15-items-to-verify-before-building).
 
@@ -40,9 +40,8 @@ flowchart TB
 | Realtime | **Supabase Realtime** | Pushes state changes to the dashboard | Avoids building a WebSocket server. |
 | Email | **Resend** | Confirmation email | |
 | Dashboard | **React, Vite, TypeScript, Tailwind** | Live transcript, summary, clinic cards, agent activity | Read-only. |
-| Mock clinic | **Static site (Vite)** with a booking form | Safe target for the final submit | Hosted with the dashboard. |
-| Hosting, backend | **Fly.io** (London region) or a local run behind a **cloudflared** tunnel | Public HTTPS for webhooks | The tunnel is quickest during the hackathon. |
-| Hosting, front ends | **Vercel** | Dashboard and mock clinic | |
+| Mock clinic | **Static site**, plain HTML and JavaScript, with a booking form | Safe target for the final submit | No build step. |
+| Hosting | **Render** (Frankfurt region), defined in `render.yaml` | Backend web service, plus static sites for the mock clinic and dashboard | Free web services sleep when idle. Use the Starter plan for the backend before phone rehearsals. |
 | Secrets | `.env` locally, platform secrets in hosting | | Never committed. |
 
 ## 3. External APIs
@@ -62,9 +61,13 @@ flowchart TB
 
 - **Terminal statuses:** `completed`, `failed`, `timed_out`, `interrupted`.
 - **Blocking alternative:** `client.run_session(agent=..., messages=...)` returns an object with `status` and `answer`. Do not use it inside a webhook handler.
-- **Structured output:** the final answer can be typed JSON against a supplied schema. Confirm the parameter name in H's docs. Fallback: instruct the agent to answer with JSON only and validate with Pydantic.
-- **Progress:** a long-poll `changes` endpoint and webhooks exist. Start with status polling every 3 seconds.
-- **Live view:** H's docs describe a "Watch and steer" feature for following a session. Confirm whether a session exposes an embeddable or shareable live URL for the dashboard.
+- **Structured output:** pass a JSON Schema in `overrides` under the key `agent.answer_format` when creating the session. `latest_answer` is then a JSON object matching it.
+- **Start URL:** set per session with the override `agent.environments[kind=web].start_url`.
+- **Caps:** `max_time_s` and `max_steps` on session creation.
+- **Cancel:** `DELETE /sessions/{id}` returns `204` and the session ends `interrupted`.
+- **Progress:** `GET /sessions/{id}/changes?from_index=N&wait_for_seconds=25` long-polls for new events. Start with status polling every 3 seconds.
+- **Live view:** the session object carries `agent_view_url`, a link to the session in H's Agent View. No embeddable iframe is documented, so the dashboard links out.
+- **Limits:** the free plan allows 3 concurrent sessions and 60M tokens a month. The Builder plan allows 10 concurrent.
 
 Usage pattern in Sidekick: create sessions over HTTP with `httpx`, store each `id` in `agent_runs`, and poll from a background task.
 
@@ -379,9 +382,9 @@ Live transcript during the call depends on what ElevenLabs exposes mid-call. If 
 
 | Component | Hackathon | After the hackathon |
 | --- | --- | --- |
-| Backend | Local Uvicorn behind a cloudflared tunnel with a fixed hostname | Fly.io, London region, one small VM |
+| Backend | Render web service, Frankfurt | Same, on a paid plan |
 | Database | Supabase free project, EU region | Same, paid tier with backups |
-| Dashboard and mock clinic | Vercel | Same |
+| Dashboard and mock clinic | Render static sites | Same |
 | H Agents API | EU endpoint, hackathon credits | Same |
 | ElevenLabs | One agent, one imported number | EU data residency if the plan allows |
 | Twilio | Upgraded account, one UK number | Same, with a regulatory bundle |
@@ -476,11 +479,9 @@ sidekick/
 
 | Item | Why it matters |
 | --- | --- |
-| H concurrency limits and hackathon credits | Three parallel sessions per call is assumed. |
-| H structured-output parameter and schema format | Decides whether JSON-only prompting is needed. |
-| H live session view: embeddable or link only | Shapes the dashboard's main visual. |
-| H session timeout defaults and how to interrupt a session by API | Needed for `cancel` and `flag_emergency`. |
-| ElevenLabs webhook tool timeout and mid-call transcript access | Affects tool design and the live transcript panel. |
+| Hackathon credits from H beyond the free plan | The free plan's 3 concurrent sessions cover one call at a time, with no headroom for a second caller. |
+| Whether H's `agent_view_url` opens without an H Platform login | The dashboard links to it for the live browser view. |
+| ElevenLabs webhook tool timeout and POST body schema field names | Affects tool configuration files. |
 | ElevenLabs plan minutes and EU residency availability | Rehearsal budget and the data story. |
 | Twilio UK number requirements and purchase lead time | A regulatory bundle can delay a UK number. |
 | Which real clinic sites allow automated access under their terms | Read-only availability checks still need to respect site terms. |

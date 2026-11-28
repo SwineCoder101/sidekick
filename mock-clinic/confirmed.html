@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Booking confirmed | Clinic</title>
+<link rel="stylesheet" href="styles.css">
+<script src="clinic.js"></script>
+</head>
+<body>
+<header class="site">
+  <a data-link="index.html" href="index.html"><span data-clinic-name>Clinic</span></a>
+  <p>Private GP appointments</p>
+</header>
+<main>
+<div class="success">
+  <h1>Booking confirmed</h1>
+  <p>Thank you, <span id="patient-name"></span>. Your appointment is booked.</p>
+</div>
+<div class="card">
+  <dl>
+    <dt>Booking reference</dt><dd id="reference"></dd>
+    <dt>Appointment</dt><dd id="slot-text"></dd>
+    <dt>Clinic</dt><dd data-clinic-name></dd>
+    <dt>Address</dt><dd data-clinic-address></dd>
+    <dt>Price</dt><dd><span data-clinic-price></span>, paid at the clinic</dd>
+    <dt>To cancel</dt><dd>Telephone <span data-clinic-phone></span></dd>
+  </dl>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var MC = window.MockClinic;
+  document.getElementById("patient-name").textContent = MC.params.get("name") || "";
+  document.getElementById("reference").textContent = MC.params.get("ref") || "";
+  document.getElementById("slot-text").textContent = MC.describeSlot(MC.params.get("slot"));
+});
+</script>
+</main>
+<footer>
+  Demonstration site for software testing. This is not a real clinic and no appointment is made.
+</footer>
+</body>
+</html>

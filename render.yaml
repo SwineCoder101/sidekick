@@ -1,0 +1,41 @@
+# Render Blueprint. In Render: New > Blueprint, pick this repository.
+# The free web plan sleeps when idle, which makes the first webhook of a call
+# time out. Switch the backend to "starter" before rehearsing phone calls.
+services:
+  - type: web
+    name: sidekick-backend
+    runtime: python
+    region: frankfurt
+    plan: free
+    rootDir: backend
+    buildCommand: pip install uv && uv sync --no-dev
+    startCommand: uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEMO_MODE
+        value: "true"
+      - key: HAI_BASE_URL
+        value: https://agp.eu.hcompany.ai/api/v2
+      - key: HAI_AGENT
+        value: h/web-surfer-flash
+      - key: HAI_API_KEY
+        sync: false
+      - key: TOOL_SHARED_SECRET
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: MOCK_CLINIC_URL
+        sync: false
+      - key: BOOKING_HOST_ALLOWLIST
+        sync: false
+
+  - type: web
+    name: sidekick-mock-clinic
+    runtime: static
+    rootDir: mock-clinic
+    buildCommand: "true"
+    staticPublishPath: .
+    autoDeploy: true

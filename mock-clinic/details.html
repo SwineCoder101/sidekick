@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Your details | Clinic</title>
+<link rel="stylesheet" href="styles.css">
+<script src="clinic.js"></script>
+</head>
+<body>
+<header class="site">
+  <a data-link="index.html" href="index.html"><span data-clinic-name>Clinic</span></a>
+  <p>Private GP appointments</p>
+</header>
+<main>
+<h1>Your details</h1>
+<div class="card">
+  <dl>
+    <dt>Appointment</dt><dd id="slot-text"></dd>
+    <dt>Price</dt><dd><span data-clinic-price></span>, paid at the clinic</dd>
+  </dl>
+  <a data-link="book.html" href="book.html">Choose a different time</a>
+</div>
+<div class="alert" id="form-alert" role="alert" hidden></div>
+<form id="details-form" class="card" novalidate>
+  <label for="first_name">First name</label>
+  <input type="text" id="first_name" name="first_name" autocomplete="given-name">
+  <div class="error" data-error-for="first_name"></div>
+
+  <label for="last_name">Last name</label>
+  <input type="text" id="last_name" name="last_name" autocomplete="family-name">
+  <div class="error" data-error-for="last_name"></div>
+
+  <label for="dob">Date of birth</label>
+  <input type="date" id="dob" name="dob">
+  <div class="error" data-error-for="dob"></div>
+
+  <label for="phone">Phone number</label>
+  <input type="tel" id="phone" name="phone" autocomplete="tel">
+  <div class="error" data-error-for="phone"></div>
+
+  <label for="email">Email address</label>
+  <input type="email" id="email" name="email" autocomplete="email">
+  <div class="error" data-error-for="email"></div>
+
+  <label for="reason">Reason for your visit</label>
+  <textarea id="reason" name="reason" rows="3"></textarea>
+  <div class="error" data-error-for="reason"></div>
+
+  <label class="check" for="marketing">
+    <input type="checkbox" id="marketing" name="marketing">
+    <span>Send me news and offers from the clinic by email (optional)</span>
+  </label>
+
+  <button type="submit" id="submit-booking">Confirm booking</button>
+</form>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var MC = window.MockClinic;
+  var slotValue = MC.params.get("slot");
+  var slot = MC.parseSlot(slotValue);
+  var alertBox = document.getElementById("form-alert");
+  var form = document.getElementById("details-form");
+
+  if (!slot || !MC.isAvailable(MC.isoDate(slot.date), slot.time)) {
+    alertBox.textContent = "That appointment is not available. Please choose a different time.";
+    alertBox.hidden = false;
+    form.hidden = true;
+    document.getElementById("slot-text").textContent = "None selected";
+    return;
+  }
+  document.getElementById("slot-text").textContent = MC.describeSlot(slotValue);
+
+  function setError(name, text) {
+    document.querySelector("[data-error-for='" + name + "']").textContent = text;
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    alertBox.hidden = true;
+    var ok = true;
+    var v = {};
+    ["first_name", "last_name", "dob", "phone", "email", "reason"].forEach(function (name) {
+      v[name] = form.elements[name].value.trim();
+      setError(name, "");
+    });
+    if (!v.first_name) { setError("first_name", "Enter your first name"); ok = false; }
+    if (!v.last_name) { setError("last_name", "Enter your last name"); ok = false; }
+    if (!v.dob) { setError("dob", "Enter your date of birth"); ok = false; }
+    if (v.phone.replace(/\D/g, "").length < 10) { setError("phone", "Enter a phone number with at least 10 digits"); ok = false; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) { setError("email", "Enter a valid email address"); ok = false; }
+    if (!v.reason) { setError("reason", "Tell us briefly why you are visiting"); ok = false; }
+    if (!ok) {
+      alertBox.textContent = "There is a problem. Check the highlighted answers.";
+      alertBox.hidden = false;
+      return;
+    }
+    if (MC.params.get("fail") === "slot_gone") {
+      alertBox.textContent = "Sorry, that appointment has just been taken. Please choose a different time.";
+      alertBox.hidden = false;
+      return;
+    }
+    var reference = "MC-" + String(Math.floor(10000 + Math.random() * 90000));
+    window.location.href = MC.withClinic("confirmed.html", {
+      slot: slot.iso, ref: reference, name: v.first_name
+    });
+  });
+});
+</script>
+</main>
+<footer>
+  Demonstration site for software testing. This is not a real clinic and no appointment is made.
+</footer>
+</body>
+</html>

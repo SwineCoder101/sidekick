@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Choose an appointment | Clinic</title>
+<link rel="stylesheet" href="styles.css">
+<script src="clinic.js"></script>
+</head>
+<body>
+<header class="site">
+  <a data-link="index.html" href="index.html"><span data-clinic-name>Clinic</span></a>
+  <p>Private GP appointments</p>
+</header>
+<main>
+<h1>Choose an appointment</h1>
+<p class="muted">Standard GP consultation, in person, 20 minutes. <strong data-clinic-price>£0</strong>, paid at the clinic. Times are UK time.</p>
+<div class="weeknav">
+  <button type="button" class="secondary" id="prev-week">Previous week</button>
+  <strong id="week-label"></strong>
+  <button type="button" class="secondary" id="next-week">Next week</button>
+</div>
+<div class="card" id="calendar" aria-live="polite"></div>
+<p class="muted">Times shown crossed out are already taken.</p>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var MC = window.MockClinic;
+  var week = 0;
+  var today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  function render() {
+    var start = new Date(today);
+    start.setDate(start.getDate() + week * 7);
+    var end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    document.getElementById("week-label").textContent = MC.longDate(start) + " to " + MC.longDate(end);
+    document.getElementById("prev-week").disabled = week === 0;
+    document.getElementById("next-week").disabled = week >= 1;
+    var cal = document.getElementById("calendar");
+    cal.innerHTML = "";
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(start);
+      d.setDate(d.getDate() + i);
+      var slots = MC.slotsFor(d);
+      var section = document.createElement("section");
+      section.className = "day";
+      var h = document.createElement("h3");
+      h.textContent = MC.longDate(d);
+      section.appendChild(h);
+      if (!slots.length) {
+        var p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = "Closed";
+        section.appendChild(p);
+      } else {
+        var wrap = document.createElement("div");
+        wrap.className = "slots";
+        slots.forEach(function (s) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.textContent = s.time;
+          var iso = MC.isoDate(d) + "T" + s.time;
+          var past = week === 0 && i === 0;
+          if (!s.available || past) {
+            b.disabled = true;
+            b.setAttribute("aria-label", s.time + " on " + MC.longDate(d) + ", not available");
+          } else {
+            b.setAttribute("aria-label", "Book " + s.time + " on " + MC.longDate(d));
+            b.addEventListener("click", function () {
+              window.location.href = MC.withClinic("details.html", { slot: iso });
+            });
+          }
+          wrap.appendChild(b);
+        });
+        section.appendChild(wrap);
+      }
+      cal.appendChild(section);
+    }
+  }
+  document.getElementById("prev-week").addEventListener("click", function () { week = Math.max(0, week - 1); render(); });
+  document.getElementById("next-week").addEventListener("click", function () { week = Math.min(1, week + 1); render(); });
+  render();
+});
+</script>
+</main>
+<footer>
+  Demonstration site for software testing. This is not a real clinic and no appointment is made.
+</footer>
+</body>
+</html>
