@@ -144,3 +144,32 @@ def is_booking_host_allowed(url: str, allowed_hosts: Iterable[str]) -> bool:
     if host is None:
         return False
     return host in {h.strip().lower() for h in allowed_hosts if h.strip()}
+
+
+# ---------------------------------------------------------------------------
+# What the caller said, from the live transcript (ported from the prototype)
+# ---------------------------------------------------------------------------
+
+_YES = re.compile(
+    r"\b(yes|yeah|yep|yup|book it|go ahead|please do|do it|thats fine|that is fine|ok book|"
+    r"okay book)\b"
+)
+_HESITATION = re.compile(r"\b(no|not|dont|wait|hold on|hang on)\b")
+_STOP = re.compile(
+    r"\b(stop|cancel everything|cancel it|cancel the booking|dont book|do not book|forget it)\b"
+)
+
+
+def is_yes(text: str | None) -> bool:
+    """A clear yes. "Yes but not Thursday" and "no, wait" are not a clear yes."""
+    normalised = _normalise(text or "")
+    if not _YES.search(normalised):
+        return False
+    return not _HESITATION.search(normalised) or bool(
+        re.search(r"\byes\b.*\bbook it\b", normalised)
+    )
+
+
+def is_stop(text: str | None) -> bool:
+    """The caller asked to stop or cancel."""
+    return bool(_STOP.search(_normalise(text or "")))

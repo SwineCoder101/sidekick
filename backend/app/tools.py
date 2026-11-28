@@ -93,6 +93,11 @@ async def _resolve_session(services: Services, raw: str | None) -> UUID:
             session_id = None
         if session_id is not None and await services.repo.get_session(session_id) is not None:
             return session_id
+    current = services.current_session_id
+    if current is not None:
+        session = await services.repo.get_session(current)
+        if session is not None and not session.is_terminal:
+            return current
     since = services.clock() - OPEN_SESSION_LOOKBACK
     open_sessions = await services.repo.list_open_sessions(since=since)
     if len(open_sessions) == 1:

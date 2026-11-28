@@ -9,9 +9,10 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal, Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import JsonValue
@@ -28,7 +29,10 @@ from app.models import (
     EventKind,
     HSession,
     SessionState,
+    Slot,
     SpokenOption,
+    SummaryField,
+    VisitType,
     answer_schema,
     utcnow,
 )
@@ -47,8 +51,10 @@ from app.tasks import (
 )
 
 log = logging.getLogger(__name__)
+UK = ZoneInfo("Europe/London")
 
 PARTIAL_RESULTS_AFTER_S = 60
+SEARCH_HORIZON_DAYS = 7
 PARTIAL_RESULTS_MIN_OPTIONS = 2
 MAX_OPTIONS = 3
 # H ends a session 60 seconds after max_time_s at the latest. Poll a little past the cap so
@@ -98,6 +104,15 @@ class HClient(Protocol):
     async def cancel(self, session_id: str) -> None: ...
 
 
+class Notifier(Protocol):
+    """Tells people what happened: confirmation messages after a booking."""
+
+    async def booked(self, session_id: UUID) -> None: ...
+
+
+BookingVerifier = Callable[[str, datetime, str], bool]
+
+
 class CallbackDialer(Protocol):
     """Places the outbound callback call (FR-12). Returns the new conversation ID."""
 
@@ -121,6 +136,24 @@ class Pick:
     slot_start: datetime
 
 
+def _by_visit_type(
+    availability: Availability,
+) -> list[tuple[VisitType, list[Slot], float | None]]:
+    """Split an agent's answer into one group per appointment type, each with its own price."""
+    groups: dict[VisitType, list[Slot]] = {}
+    for slot in availability.slots:
+        groups.setdefault(slot.type, []).append(slot)
+    if not groups:
+        return [("in_person", [], availability.price_gbp)]
+    out: list[tuple[VisitType, list[Slot], float | None]] = []
+    for visit_type, slots in groups.items():
+        price = next(
+            (s.price_gbp for s in slots if s.price_gbp is not None), availability.price_gbp
+        )
+        out.append((visit_type, slots, price))
+    return out
+
+
 def select_options(
     session: CallSession,
     options: list[ClinicOption],
@@ -128,16 +161,22 @@ def select_options(
     demo: bool,
     now: datetime,
     window: Window | None = None,
+    match_visit_type: bool = True,
 ) -> list[Pick]:
-    """One pick per clinic: its earliest slot in the window. At most three, by slot time.
+    """One pick per clinic and appointment type: its earliest slot in the window. At most three,
+    by slot time.
 
-    Drops clinics over the caller's distance or price limits, clinics with no known price
-    (the price must be read out before booking), and prepay clinics in demo mode.
+    The visit-type decision table: a stated preference ("in person" or "phone") keeps only that
+    type; no preference offers both. Never decided from symptoms. Also drops clinics over the
+    caller's distance or price limits, clinics with no known price (the price must be read out
+    before booking), and prepay clinics in demo mode.
     """
     window = window or session_window(session)
-    best: dict[str, Pick] = {}
+    best: dict[tuple[str, str], Pick] = {}
     for option in options:
         if option.generation != session.search_generation:
+            continue
+        if match_visit_type and session.visit_type and option.visit_type != session.visit_type:
             continue
         if option.price_gbp is None:
             continue
@@ -154,7 +193,7 @@ def select_options(
         starts = sorted(s.start for s in option.slots if s.start > now and window.contains(s.start))
         if not starts:
             continue
-        key = option.clinic_name.strip().lower()
+        key = (option.clinic_name.strip().lower(), option.visit_type)
         if key not in best or starts[0] < best[key].slot_start:
             best[key] = Pick(option=option, slot_start=starts[0])
     return sorted(best.values(), key=lambda p: p.slot_start)[:MAX_OPTIONS]
@@ -186,6 +225,8 @@ class Orchestrator:
         candidates: list[ClinicCandidate],
         *,
         dialer: CallbackDialer | None = None,
+        notifier: Notifier | None = None,
+        verify_booking: BookingVerifier | None = None,
         clock: Callable[[], datetime] = utcnow,
         poll_interval_s: float = 3.0,
     ) -> None:
@@ -195,6 +236,8 @@ class Orchestrator:
         self._settings = settings
         self._candidates = candidates
         self._dialer = dialer
+        self._notifier = notifier
+        self._verify_booking = verify_booking
         self._clock = clock
         self._poll_interval_s = poll_interval_s
         self._tasks: dict[UUID, set[asyncio.Task[None]]] = {}
@@ -240,13 +283,62 @@ class Orchestrator:
     def search_size(self) -> int:
         return min(len(self._candidates), self._settings.hai_max_concurrent)
 
+    def search_window(self, session: CallSession) -> Window:
+        """Dates to search: the next SEARCH_HORIZON_DAYS, widened to cover the caller's window.
+
+        Searching a wide window once means later answers about days and times only filter
+        what was found, instead of starting new agent sessions.
+        """
+        wanted = session_window(session)
+        today = self._clock().astimezone(UK).date()
+        return Window(
+            start=min(today, wanted.start),
+            end=max(today + timedelta(days=SEARCH_HORIZON_DAYS), wanted.end),
+        )
+
+    async def searched_window(self, session: CallSession) -> Window | None:
+        """The window the current search generation covers, if it has started."""
+        for event in reversed(await self._repo.list_events(session.id)):
+            if (
+                event.kind == EventKind.search_started
+                and event.payload.get("generation") == session.search_generation
+            ):
+                return Window(
+                    start=date.fromisoformat(str(event.payload["start"])),
+                    end=date.fromisoformat(str(event.payload["end"])),
+                )
+        return None
+
+    async def needs_research(self, session: CallSession, field: SummaryField) -> bool:
+        """Research policy: search again only when the caller's window is not yet covered.
+
+        Visit type and travel distance only filter results, so they never re-search.
+        """
+        if field != SummaryField.preferred_window:
+            return False
+        searched = await self.searched_window(session)
+        if searched is None:
+            return False
+        wanted = session_window(session)
+        return wanted.start < searched.start or wanted.end > searched.end
+
     async def start_search(self, session_id: UUID) -> int:
         """Start one get_availability run per candidate clinic, up to the concurrency cap."""
         session = await self._repo.get_session(session_id)
         if session is None or session.state != SessionState.searching:
             return 0
-        window = session_window(session)
+        window = self.search_window(session)
         candidates = self._candidates[: self.search_size()]
+        await self._repo.add_event(
+            session_id,
+            EventKind.search_started,
+            {
+                "generation": session.search_generation,
+                "start": window.start.isoformat(),
+                "end": window.end.isoformat(),
+                "clinics": len(candidates),
+            },
+        )
         for index, candidate in enumerate(candidates):
             self.spawn(
                 session_id,
@@ -327,32 +419,36 @@ class Orchestrator:
             and not current.is_terminal
             and current.search_generation == generation
         ):
-            option = await self._repo.add_option(
-                ClinicOption(
-                    session_id=session.id,
-                    generation=generation,
-                    clinic_name=availability.clinic_name or candidate.name,
-                    address=availability.address,
-                    phone=availability.phone,
-                    booking_url=availability.booking_url,
-                    price_gbp=availability.price_gbp,
-                    payment=availability.payment,
-                    slots=availability.slots,
-                    distance_miles=candidate.distance_miles,
-                    created_at=self._clock(),
+            for visit_type, slots, price in _by_visit_type(availability):
+                option = await self._repo.add_option(
+                    ClinicOption(
+                        session_id=session.id,
+                        generation=generation,
+                        clinic_name=availability.clinic_name or candidate.name,
+                        address=availability.address,
+                        phone=availability.phone,
+                        booking_url=availability.booking_url,
+                        price_gbp=price,
+                        payment=availability.payment,
+                        visit_type=visit_type,
+                        slots=slots,
+                        distance_miles=candidate.distance_miles,
+                        notes=availability.notes if visit_type == "phone" else "",
+                        created_at=self._clock(),
+                    )
                 )
-            )
-            await self._repo.add_event(
-                session.id,
-                EventKind.option_added,
-                {
-                    "option_id": str(option.id),
-                    "clinic_name": option.clinic_name,
-                    "slots": len(option.slots),
-                    "price_gbp": option.price_gbp,
-                    "generation": generation,
-                },
-            )
+                await self._repo.add_event(
+                    session.id,
+                    EventKind.option_added,
+                    {
+                        "option_id": str(option.id),
+                        "clinic_name": option.clinic_name,
+                        "visit_type": visit_type,
+                        "slots": len(option.slots),
+                        "price_gbp": option.price_gbp,
+                        "generation": generation,
+                    },
+                )
         await self.refresh(session.id)
 
     # ------------------------------------------------------------------ results
@@ -485,7 +581,7 @@ class Orchestrator:
         task = build_booking_task(
             booking_url=booking_url,
             slot_start=slot_start,
-            visit_type=session.visit_type or "in_person",
+            visit_type=str(payload.get("visit_type") or "in_person"),
             first_name=profile.first_name,
             last_name=profile.last_name,
             date_of_birth=profile.date_of_birth,
@@ -519,11 +615,33 @@ class Orchestrator:
             parse_failed=final.status == "completed" and result is None,
         )
 
+        if (
+            result is not None
+            and result.outcome == "booked"
+            and self._verify_booking is not None
+            and not self._verify_booking(booking_url, slot_start, result.reference or "")
+        ):
+            # No false success: the clinic must hold the reference the agent reported.
+            result = result.model_copy(
+                update={
+                    "outcome": "form_error",
+                    "detail": "The reference was not found in the clinic's records.",
+                }
+            )
+            run.error_code = "reference_not_verified"
+            run = await self._repo.update_run(run)
+
         if result is not None and result.outcome == "booked":
             try:
                 await self._machine.booked(session.id, result)
             except GuardError as exc:
                 log.warning("booking finished but session moved on: %s", exc)
+                return
+            if self._notifier is not None:
+                try:
+                    await self._notifier.booked(session.id)
+                except Exception:  # never let a message failure undo a booking
+                    log.exception("could not send booking confirmation")
             return
         if result is not None and result.outcome == "slot_gone":
             await self._drop_slot(session, slot_start)
@@ -639,6 +757,7 @@ class Orchestrator:
             if current.is_finished:
                 return
             current.status = h_session.status
+            current.steps = h_session.steps if h_session.steps is not None else current.steps
             await self._repo.update_run(current)
 
         try:
@@ -678,6 +797,7 @@ class Orchestrator:
             run.status = final.status
             run.error_code = run.error_code if run.status == "interrupted" else final.error_code
         run.result = result
+        run.steps = final.steps if final.steps is not None else run.steps
         run.agent_view_url = run.agent_view_url or final.agent_view_url
         run.finished_at = self._clock()
         run = await self._repo.update_run(run)

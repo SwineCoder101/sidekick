@@ -10,7 +10,7 @@ row lock when it saves.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -81,6 +81,7 @@ class SummaryUpdate:
 
 
 Clock = Callable[[], datetime]
+ResearchPolicy = Callable[[CallSession, SummaryField], Awaitable[bool]]
 
 _UNKNOWN_ANSWERS = frozenset({"", "any", "anything", "none", "whatever"})
 _UNKNOWN_PHRASES = ("dont know", "not sure", "no limit", "no preference", "doesnt matter")
@@ -104,11 +105,20 @@ class SessionStateMachine:
         *,
         booking_hosts: Iterable[str],
         clock: Clock = utcnow,
+        research_policy: ResearchPolicy | None = None,
     ) -> None:
         self._repo = repo
         self._booking_hosts = frozenset(h.strip().lower() for h in booking_hosts if h.strip())
         self._clock = clock
+        self._research_policy = research_policy
         self._locks: dict[UUID, asyncio.Lock] = {}
+
+    def set_research_policy(self, policy: "ResearchPolicy | None") -> None:
+        """Decide when a changed search-relevant answer starts a new search.
+
+        Without a policy every change re-searches, as implementation spec section 8.3 says.
+        """
+        self._research_policy = policy
 
     @property
     def booking_hosts(self) -> frozenset[str]:
@@ -225,6 +235,7 @@ class SessionStateMachine:
             "slot_start": slot.isoformat(),
             "price_gbp": option.price_gbp,
             "payment": option.payment,
+            "visit_type": option.visit_type,
         }
         return await self._move(session, "confirm", S.booking, option_id=str(option.id))
 
@@ -397,6 +408,8 @@ class SessionStateMachine:
                 and field in SEARCH_RELEVANT_FIELDS
                 and session.state in (S.searching, S.presenting)
             )
+            if research and self._research_policy is not None:
+                research = await self._research_policy(session, field)
             if research:
                 session = await self._research(session, field)
             return SummaryUpdate(session=session, changed=changed, research=research)
@@ -417,6 +430,17 @@ class SessionStateMachine:
             except ValueError as exc:
                 raise GuardError(GuardReason.invalid_value, text) from exc
         if field == SummaryField.visit_type:
+            if (
+                key in _UNKNOWN_ANSWERS
+                or any(p in key for p in _UNKNOWN_PHRASES)
+                or key
+                in (
+                    "either",
+                    "both",
+                    "no preference",
+                )
+            ):
+                return None  # no preference: offer both types
             visit = _VISIT_TYPES.get(key)
             if visit is None:
                 raise GuardError(GuardReason.invalid_value, "use in_person, phone or video")

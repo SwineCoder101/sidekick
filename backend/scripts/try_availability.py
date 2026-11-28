@@ -1,7 +1,9 @@
 """Run one availability task against a clinic site and print the result.
 
 Usage (from backend/):
-    uv run python -m scripts.try_availability --url https://your-mock-clinic.onrender.com
+    uv run python -m scripts.try_availability [--url https://<backend>/clinics/oldstreet]
+
+The default URL is {PUBLIC_BASE_URL}/clinics/harbour, served by the backend itself.
 """
 
 import argparse
@@ -24,8 +26,8 @@ from scripts._common import Stopwatch, make_client, report_change
 async def main() -> None:
     settings = get_settings()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default=settings.mock_clinic_url)
-    parser.add_argument("--name", default="Harbourside Example Clinic")
+    parser.add_argument("--url", default=f"{settings.clinics_url}/harbour")
+    parser.add_argument("--name", default="Harbour Health Clinic")
     parser.add_argument("--days", type=int, default=7)
     args = parser.parse_args()
 

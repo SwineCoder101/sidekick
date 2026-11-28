@@ -21,6 +21,7 @@ This is the build plan. It turns [product-spec.md](./product-spec.md) and [techn
 13. Milestones
 14. Test plan
 15. Still unverified
+16. Decisions since the plan
 
 ---
 
@@ -777,3 +778,26 @@ Check these in vendor documentation when you reach them, and record the answer i
 | Whether H's `agent_view_url` is viewable without logging in to the H Platform | Dashboard live-view link on the demo machine |
 | Exact field names in H's `GET /sessions/{id}/status` response | `h_agents.py` parsing. Fall back to `GET /sessions/{id}`, whose `status.status` is documented. |
 | Typical duration of an availability run on a real clinic site | Whether the callback becomes the main path |
+
+---
+
+## 16. Decisions since the plan
+
+Agreed with the owner on 28 November 2026. Where this section and earlier sections disagree, this section wins.
+
+| Decision | What it replaces | Where it lives |
+| --- | --- | --- |
+| **Browser only.** The caller uses `/phone`, which talks to a public ElevenLabs agent over WebRTC. No Twilio, no phone number, no SMS. Confirmations are email only (Resend). | Twilio number, inbound and outbound calls, SMS, milestone M5, the callback call (FR-12), `/voice/init` | `backend/static/phone.html`, `backend/app/demo.py`, `backend/app/messaging.py` |
+| **The prototype's tool contract.** The voice agent calls `start_search`, `update_request`, `get_options`, `prepare_booking`, `book`, `check_booking`, `stop` and `emergency`, served on top of the state machine. The section 8 tools remain, tested, but the demo does not use them. | Section 8.2 to 8.8 as the agent's tools, section 10.3 and 10.4 | `backend/app/voice_tools.py`, `voice/ELEVENLABS_SETUP.md` |
+| **The voice agent never supplies a slot or price.** `prepare_booking` stores the exact read-back; `book` runs the `choose` and `confirm` guards with the stored values and also requires the caller's own spoken "yes" in the live transcript after the read-back (or a yes in `caller_said` when there is no transcript). | `confirm_booking` taking `slot_start` and `price_spoken` from the voice model | `voice_tools.book`, `state.confirm_booking` |
+| **Mock clinics served by the backend.** Three clinics at `/clinics/harbour`, `/clinics/oldstreet` and `/clinics/shoreditch` hold the true slots and bookings. A booking counts only if the reported reference exists in the clinic's records for that clinic and slot. A rehearsal switch makes the next booking fail. | The static `mock-clinic/` site (kept, unused) | `backend/app/clinics.py`, `backend/static/clinics/` |
+| **Search once, then filter.** Each search covers the next 7 days, widened to the caller's window. Changing days, time, distance or appointment type filters what was found. A new search starts only when the caller's window falls outside what was searched. | Re-searching on every change to a search-relevant field (section 8.3) | `Orchestrator.search_window`, `Orchestrator.needs_research` |
+| **Phone or in person, by a decision table, never by symptoms.** A stated preference keeps only that type. No preference offers both. If the preferred type has no slots, offer the other type and say so. A clinic's own note on when phone is not suitable is read out word for word. Sidekick does not decide suitability. | Visit type stored but not used | `select_options`, `voice_tools.get_options`, clinic `phone_note` |
+| **Simulated agents** replace H when there is no key or `SIMULATE_AGENTS=true`. They act only on mock clinic URLs. | Logged no-op mode for H | `backend/app/simulated_agents.py` |
+| **Dashboard polls the backend** (`/api/state`, once a second). It is the prototype's static page, not React, and does not use Supabase Realtime. | Section 11.3 (React, Supabase anon key, Realtime) | `backend/static/dashboard.html`, `demo.state` |
+| **Supabase Postgres for storage only**, through `PgRepo` and `DATABASE_URL`. The migration is unchanged in intent; RLS and the Realtime publication are harmless extras. Tested against Postgres 16. | Supabase as the dashboard's live feed | `backend/app/repo.py`, `supabase/migrations/0001_init.sql` |
+| **Demo consent.** In demo mode the seeded profile has consent recorded, because the browser agent's prompt has no consent step. | Spoken consent on the first call (product spec section 6) | `seed.seed_demo(consent=True)` |
+| **One Render service** serves the backend, pages and clinics. | Separate static sites for the mock clinic and dashboard | `render.yaml`, `docs/deploy.md` |
+
+Milestones affected: M4 (voice in the browser) is done through the prototype's agent; M5 (phone) is dropped; M6 (dashboard) is done as a polled page; M7 is email only and the post-call webhook is not needed (the phone page forwards the transcript); in M8 the callback flow is dropped.
+

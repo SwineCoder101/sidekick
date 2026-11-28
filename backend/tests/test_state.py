@@ -822,6 +822,7 @@ async def test_confirm_booking_records_what_was_agreed() -> None:
         "slot_start": second_slot.isoformat(),
         "price_gbp": 79.0,
         "payment": "at_visit",
+        "visit_type": "in_person",
     }
     path = [
         (e.payload["from"], e.payload["to"])

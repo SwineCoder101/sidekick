@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidekick – live</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --line:#262c36; --text:#e8ecf1; --muted:#8b95a3; --accent:#2ec4b6; --warn:#ffb703; --bad:#ef476f; --good:#06d6a0 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:Inter, -apple-system, 'Segoe UI', sans-serif; font-size:15px }
+  header { display:flex; align-items:center; gap:16px; padding:14px 22px; border-bottom:1px solid var(--line) }
+  header h1 { margin:0; font-size:20px } header h1 span { color:var(--accent) }
+  .pill { padding:4px 10px; border-radius:20px; font-size:12px; background:var(--line); color:var(--muted) }
+  .pill.live { background:rgba(46,196,182,.15); color:var(--accent) }
+  header .sp { flex:1 }
+  header button { background:var(--line); color:var(--text); border:0; border-radius:6px; padding:7px 12px; cursor:pointer; font:inherit; font-size:13px }
+  header button.on { background:var(--bad) }
+  .grid { display:grid; grid-template-columns: 1.1fr 1fr 1fr; grid-template-rows: auto 1fr; gap:14px; padding:14px; height:calc(100vh - 58px) }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; overflow:auto; min-height:0 }
+  .panel h2 { margin:0 0 10px; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted) }
+  #p-transcript { grid-row: 1 / span 2 }
+  #p-agents { grid-column: 2 / span 2 }
+  .msg { margin:0 0 10px; line-height:1.4 }
+  .msg b { display:block; font-size:11px; letter-spacing:1px; color:var(--muted); text-transform:uppercase }
+  .msg.user .txt { color:#fff } .msg.agent .txt { color:#b8f2ec }
+  .summary { font-size:18px; line-height:1.4; margin-bottom:10px }
+  .kv { color:var(--muted); font-size:13px }
+  .agents { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:10px }
+  .agent { border:1px solid var(--line); border-radius:10px; padding:12px; background:#12161c }
+  .agent .clinic { font-weight:600 } .agent .task { color:var(--muted); font-size:13px; margin:4px 0 8px }
+  .st { font-size:12px; font-weight:600; padding:3px 8px; border-radius:10px; display:inline-block }
+  .st.running, .st.starting, .st.pending, .st.queued { background:rgba(255,183,3,.15); color:var(--warn) }
+  .st.completed { background:rgba(6,214,160,.15); color:var(--good) }
+  .st.failed, .st.cancelled { background:rgba(239,71,111,.15); color:var(--bad) }
+  .bar { height:4px; background:var(--line); border-radius:2px; margin-top:8px; overflow:hidden }
+  .bar i { display:block; height:100%; background:var(--warn); width:30%; animation:slide 1.2s infinite ease-in-out }
+  @keyframes slide { 0%{margin-left:-30%} 100%{margin-left:100%} }
+  .agent a { color:var(--accent); font-size:13px }
+  .opt { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px }
+  .opt.chosen { border-color:var(--accent); background:rgba(46,196,182,.08) }
+  .opt .n { color:var(--accent); font-weight:700; margin-right:6px }
+  .booked { border:2px solid var(--good); border-radius:12px; padding:14px; margin-bottom:10px }
+  .booked .ref { font-size:26px; font-weight:800; letter-spacing:2px; color:var(--good) }
+  .failed { border:2px solid var(--bad); border-radius:12px; padding:14px; margin-bottom:10px }
+  .waiting { border:2px dashed var(--warn); border-radius:12px; padding:14px; margin-bottom:10px; color:var(--warn) }
+  .alert { background:rgba(239,71,111,.15); color:#ffb3c4; border-radius:8px; padding:8px 10px; margin-bottom:8px; font-weight:600 }
+  .email { font-size:13px; color:var(--muted); border-top:1px solid var(--line); padding-top:6px; margin-top:6px }
+  .events { font-family:ui-monospace, Menlo, monospace; font-size:12px; color:var(--muted) }
+  .empty { color:var(--muted); font-style:italic }
+  .lockchip { font-size:12px; color:var(--warn) }
+</style>
+</head>
+<body>
+<header>
+  <h1>Side<span>kick</span></h1>
+  <span class="pill" id="mode"></span>
+  <span class="pill" id="callpill">waiting for call</span>
+  <span class="sp"></span>
+  <button id="failbtn" title="Make the next booking attempt fail, to demo recovery">Next booking fails: off</button>
+  <button id="reset">Reset demo</button>
+</header>
+<div class="grid">
+  <section class="panel" id="p-transcript"><h2>Live call</h2><div id="transcript"></div></section>
+  <section class="panel" id="p-agents"><h2>H computer-use agents</h2><div class="agents" id="agents"></div></section>
+  <section class="panel" id="p-request"><h2>What Margaret wants</h2><div id="request"></div><h2 style="margin-top:16px">Options found</h2><div id="options"></div></section>
+  <section class="panel" id="p-result"><h2>Booking</h2><div id="alerts"></div><div id="booking"></div><div id="emails"></div><h2 style="margin-top:16px">Log</h2><div class="events" id="events"></div></section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let lastLen = 0, flags = {};
+
+function render(s) {
+  flags = s.flags;
+  $('mode').textContent = s.mode === 'fake' ? 'simulated agents' : 'H Agents API';
+  $('failbtn').textContent = 'Next booking fails: ' + (s.flags.fail_next_booking ? 'ON' : 'off');
+  $('failbtn').classList.toggle('on', s.flags.fail_next_booking);
+  const live = s.transcript.length > 0;
+  $('callpill').textContent = live ? 'call in progress' : 'waiting for call';
+  $('callpill').classList.toggle('live', live);
+
+  // transcript
+  if (s.transcript.length !== lastLen) {
+    $('transcript').innerHTML = s.transcript.length ? s.transcript.map(m =>
+      `<div class="msg ${m.who}"><b>${m.who === 'user' ? 'Margaret' : 'Sidekick'} · ${m.t}</b><span class="txt">${esc(m.text)}</span></div>`).join('')
+      : '<p class="empty">The conversation will appear here.</p>';
+    $('p-transcript').scrollTop = 1e9;
+    lastLen = s.transcript.length;
+  }
+
+  // request summary
+  const r = s.request || {};
+  $('request').innerHTML = (s.summary ? `<div class="summary">${esc(s.summary)}</div>` : '<p class="empty">Nothing yet.</p>')
+    + (r.problem ? `<div class="kv">In her words: “${esc(r.problem)}”</div>` : '');
+
+  // agents (current call only, newest first)
+  const agents = Object.values(s.agents).filter(a => a.call_id === s.call_id).sort((a,b) => b.started - a.started);
+  $('agents').innerHTML = agents.length ? agents.map(a => {
+    const running = !['completed','failed','cancelled'].includes(a.status);
+    const secs = Math.round(((a.finished || Date.now()/1000) - a.started));
+    let res = '';
+    if (a.status === 'completed' && a.kind === 'search' && a.result) res = `<div class="kv">${(a.result.slots||[]).length} free slots · £${esc(a.result.price_gbp)}</div>`;
+    if (a.status === 'completed' && a.kind === 'book' && a.result) res = `<div class="kv">${a.result.success ? 'Reference ' + esc(a.result.reference) : esc(a.result.message)}</div>`;
+    if (a.error) res = `<div class="kv" style="color:var(--bad)">${esc(a.error)}</div>`;
+    return `<div class="agent"><div class="clinic">${esc(a.clinic_name)}</div><div class="task">${a.kind === 'book' ? '✍️ ' : '🔎 '}${esc(a.task)}</div>
+      <span class="st ${a.status}">${esc(a.status)}</span> <span class="kv">${a.steps} steps · ${secs}s</span>${res}
+      ${running ? '<div class="bar"><i></i></div>' : ''}
+      ${a.view_url ? `<div style="margin-top:6px"><a href="${esc(a.view_url)}" target="_blank">Watch live ↗</a></div>` : ''}</div>`;
+  }).join('') : '<p class="empty">Agents start when Margaret agrees to the plan.</p>';
+
+  // options
+  const chosenNum = (s.booking && s.booking.option.number) || (s.confirmation && s.confirmation.option.number);
+  $('options').innerHTML = s.options.length ? s.options.map(o =>
+    `<div class="opt ${o.number === chosenNum ? 'chosen' : ''}"><span class="n">${o.number}</span><b>${esc(o.clinic_name)}</b><div class="kv">${o.visit_type === 'phone' ? '📞 Phone · ' : ''}${esc(o.day_text)} at ${esc(o.time_text)} · £${o.price} · ${o.distance_miles} miles · ${esc(o.payment)}</div></div>`).join('')
+    : '<p class="empty">Waiting for the agents.</p>';
+
+  // alerts
+  $('alerts').innerHTML = s.alerts.map(a => `<div class="alert">⚠ ${esc(a.t)} ${esc(a.text)}</div>`).join('')
+    + (s.stopped ? '<div class="alert">⏹ Stopped – nothing will be submitted</div>' : '');
+
+  // booking
+  let b = '';
+  if (s.confirmation) b = `<div class="waiting">🔒 Waiting for Margaret's spoken “yes”<div class="kv" style="margin-top:4px">${esc(s.confirmation.option.say)}</div>
+      <div class="lockchip">${s.confirmation.yes_heard ? 'Yes heard ✓' : 'Booking locked until she says yes'}</div></div>`;
+  if (s.booking) {
+    const o = s.booking.option;
+    if (s.booking.status === 'success') b += `<div class="booked">✅ Booked and verified<div class="ref">${esc(s.booking.reference)}</div><div>${esc(o.clinic_name)}<br>${esc(o.day_text)} at ${esc(o.time_text)} · £${o.price}</div></div>`;
+    else if (s.booking.status === 'failed') b += `<div class="failed">❌ Not booked: ${esc(s.booking.message)}<div class="kv">Nothing was submitted for Margaret. Sidekick offers another option.</div></div>`;
+    else b += `<div class="waiting">✍️ Agent filling in the ${esc(o.clinic_name)} booking form…</div>`;
+  }
+  $('booking').innerHTML = b || '<p class="empty">No booking yet.</p>';
+
+  $('emails').innerHTML = s.emails.map(e => `<div class="email">✉️ ${esc(e.t)} → ${esc(e.to)} · ${esc(e.subject)} <i>(${esc(e.status)})</i></div>`).join('');
+  $('events').innerHTML = s.events.slice().reverse().map(e => `<div>${esc(e.t)} ${esc(e.text)}</div>`).join('');
+}
+
+async function poll() {
+  try { render(await (await fetch('/api/state')).json()); } catch (e) {}
+  setTimeout(poll, 1000);
+}
+$('reset').onclick = async () => { await fetch('/api/reset', {method:'POST'}); lastLen = -1; };
+$('failbtn').onclick = () => fetch('/api/flags', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fail_next_booking: !flags.fail_next_booking})});
+poll();
+</script>
+</body>
+</html>

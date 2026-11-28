@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1010" width="1200" height="1010" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+<title>Sidekick system architecture</title>
+<desc>Margaret speaks to a phone page in a browser, which carries audio to an ElevenLabs voice agent. The voice agent calls tools on the Sidekick backend, one web service on Render. The backend holds the decision tree, keeps memory in Postgres or in process, serves the dashboard and mock clinics, sends email through Resend, and starts H Company computer-use agents. Today it starts sessions of a pre-built H agent. Planned custom agents are a search manager with two browser subagents and a separate booking agent, each with skills.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect x="0.5" y="0.5" width="1199" height="1009" rx="12" fill="#FFFFFF" stroke="#D3D1C7"/>
+<text x="30" y="42" font-size="20" font-weight="600" fill="#2C2C2A">Sidekick system architecture</text>
+<rect x="50" y="108" width="200" height="60" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="150.0" y="129.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Margaret</text>
+<text x="150.0" y="147.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Speaks, never types</text>
+<rect x="50" y="218" width="200" height="60" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="150.0" y="239.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Phone page (/phone)</text>
+<text x="150.0" y="257.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Browser, WebRTC audio</text>
+<text x="390" y="342" text-anchor="middle" font-size="11.5" fill="#5F5E5A">live transcript</text>
+<rect x="280" y="70" width="260" height="250" rx="14" fill="#FAFAF7" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="296" y="94" font-size="14" font-weight="600" fill="#2C2C2A">ElevenLabs Agents</text>
+<rect x="296" y="108" width="228" height="60" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text x="410.0" y="129.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">Voice agent</text>
+<text x="410.0" y="147.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Hears, talks, takes turns</text>
+<rect x="296" y="180" width="228" height="60" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text x="410.0" y="201.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">System prompt</text>
+<text x="410.0" y="219.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Script, rules, caller name</text>
+<rect x="296" y="252" width="228" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text x="410.0" y="271.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">8 webhook tools</text>
+<text x="410.0" y="289.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Search, options, book, stop</text>
+<text x="580" y="272" text-anchor="middle" font-size="11.5" fill="#5F5E5A">tool calls</text>
+<rect x="620" y="70" width="280" height="436" rx="14" fill="#FAFAF7" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="636" y="94" font-size="14" font-weight="600" fill="#2C2C2A">Render: one web service (Frankfurt)</text>
+<rect x="636" y="108" width="248" height="384" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="760" y="130" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#085041">sidekick-backend</text>
+<text x="760" y="148" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">Python, FastAPI, single worker</text>
+<rect x="650" y="168" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="760" y="189" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#085041">Voice tools and demo API</text>
+<rect x="650" y="220" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="2"/>
+<text x="760" y="233" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#085041">Decision tree</text>
+<text x="760" y="250" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56">State machine and guards</text>
+<rect x="650" y="272" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="760" y="293" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#085041">Emergency and spoken-yes checks</text>
+<rect x="650" y="324" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="760" y="345" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#085041">Orchestrator and H client</text>
+<rect x="650" y="376" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="760" y="397" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#085041">Pages: /phone /dashboard /clinics</text>
+<rect x="650" y="428" width="220" height="42" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="760" y="449" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#085041">Email via Resend</text>
+<rect x="940" y="70" width="230" height="244" rx="14" fill="#FAFAF7" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="956" y="94" font-size="14" font-weight="600" fill="#2C2C2A">Memory</text>
+<text x="956" y="112" font-size="12" fill="#5F5E5A">Postgres, or in process without one</text>
+<rect x="954" y="124" width="202" height="38" rx="6" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="1055" y="143" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#0C447C">Profiles and consent</text>
+<rect x="954" y="170" width="202" height="38" rx="6" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="1055" y="189" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#0C447C">Call session and summary</text>
+<rect x="954" y="216" width="202" height="38" rx="6" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="1055" y="235" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#0C447C">Options, agent runs, bookings</text>
+<rect x="954" y="262" width="202" height="38" rx="6" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="1055" y="281" text-anchor="middle" dominant-baseline="central" font-size="12.5" fill="#0C447C">Events (dashboard feed)</text>
+<rect x="940" y="368" width="230" height="58" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="1055.0" y="388.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Dashboard (/dashboard)</text>
+<text x="1055.0" y="406.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Polls the backend each second</text>
+<rect x="940" y="454" width="230" height="58" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="1055.0" y="474.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Confirmation emails</text>
+<text x="1055.0" y="492.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">To caller and trusted contact</text>
+<rect x="30" y="580" width="870" height="330" rx="14" fill="#FAFAF7" stroke="#B4B2A9" stroke-width="1" stroke-dasharray="5 4"/>
+<text x="46" y="604" font-size="14" font-weight="600" fill="#2C2C2A">H Company Agents API (EU)</text>
+<text x="46" y="622" font-size="12" fill="#5F5E5A">Holo models, cloud browsers</text>
+<text x="50" y="648" font-size="12" font-weight="600" fill="#2C2C2A">Running today</text>
+<text x="290" y="648" font-size="12" font-weight="600" fill="#2C2C2A">Planned custom agents</text>
+<rect x="50" y="658" width="200" height="96" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text x="150.0" y="679.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">h/web-surfer-flash</text>
+<text x="150.0" y="697.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Pre-built browser agent</text>
+<text x="150.0" y="715.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">3 availability sessions,</text>
+<text x="150.0" y="733.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">then 1 booking session</text>
+<rect x="50" y="778" width="200" height="58" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="150.0" y="798.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Simulated agents</text>
+<text x="150.0" y="816.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Rehearsal without a key</text>
+<rect x="290" y="658" width="360" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="470.0" y="677.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">search-manager</text>
+<text x="470.0" y="695.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">No browser. Delegates to subagents.</text>
+<rect x="290" y="748" width="175" height="142" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="377.5" y="770" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">clinic-finder</text>
+<text x="377.5" y="788" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Subagent, cloud browser</text>
+<rect x="298" y="808" width="159" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="377.5" y="819" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">clinic-discovery</text>
+<rect x="298" y="838" width="159" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="377.5" y="849" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">cookie-consent</text>
+<rect x="475" y="748" width="175" height="142" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="562.5" y="770" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">availability-checker</text>
+<text x="562.5" y="788" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Subagent, cloud browser</text>
+<rect x="483" y="808" width="159" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="562.5" y="819" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">booking-calendar-reading</text>
+<rect x="483" y="838" width="159" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="562.5" y="849" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">cookie-consent</text>
+<rect x="670" y="658" width="210" height="232" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="775" y="680" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#3C3489">booker</text>
+<text x="775" y="700" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">Cloud browser. Started only</text>
+<text x="775" y="718" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#534AB7">by the backend, after a yes.</text>
+<rect x="680" y="744" width="190" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="775.0" y="755" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">patient-form-filling</text>
+<rect x="680" y="774" width="190" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="775.0" y="785" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">booking-confirmation-reading</text>
+<rect x="680" y="804" width="190" height="22" rx="11" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="775.0" y="815" text-anchor="middle" dominant-baseline="central" font-size="11.5" fill="#633806">cookie-consent</text>
+<text x="812" y="556" text-anchor="start" font-size="11.5" fill="#5F5E5A">create, watch, cancel sessions</text>
+<rect x="940" y="658" width="230" height="58" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1"/>
+<text x="1055.0" y="678.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">3 mock clinics (/clinics)</text>
+<text x="1055.0" y="696.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Served by the backend</text>
+<rect x="940" y="760" width="230" height="58" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="1055.0" y="780.0" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="600" fill="#2C2C2A">Real clinic websites</text>
+<text x="1055.0" y="798.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A">Planned, availability only</text>
+<text x="940" y="858" font-size="12" font-weight="600" fill="#2C2C2A">Key</text>
+<rect x="940" y="870" width="12" height="12" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="960" y="876" dominant-baseline="central" font-size="12" fill="#2C2C2A">Your code: makes every decision</text>
+<rect x="940" y="890" width="12" height="12" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="960" y="896" dominant-baseline="central" font-size="12" fill="#2C2C2A">AI agents: talk or browse</text>
+<rect x="940" y="910" width="12" height="12" rx="3" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.8"/>
+<text x="960" y="916" dominant-baseline="central" font-size="12" fill="#2C2C2A">H skills attached to an agent</text>
+<rect x="940" y="930" width="12" height="12" rx="3" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.8"/>
+<text x="960" y="936" dominant-baseline="central" font-size="12" fill="#2C2C2A">Stored data</text>
+<rect x="940" y="950" width="12" height="12" rx="3" fill="#FFFFFF" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="960" y="956" dominant-baseline="central" font-size="12" fill="#2C2C2A">Dashed: planned, not built yet</text>
+<path d="M150 168 L150 214" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path d="M250 248 L264 248 L264 138 L292 138" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path d="M150 278 L150 350 L632 350" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M524 280 L632 280" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path d="M884 189 L936 189" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path d="M870 397 L936 397" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M870 449 L905 449 L905 483 L936 483" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M377 714 L377 744" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 4"/>
+<path d="M562 714 L562 744" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 4"/>
+<path d="M660 492 L660 530 L244 530 L244 654" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M700 492 L700 550 L470 550 L470 654" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 4"/>
+<path d="M800 492 L800 654" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 4"/>
+<path d="M900 687 L936 687" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M900 789 L936 789" fill="none" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)" stroke-dasharray="6 4"/>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpiNmFlZmVmNi1iNDgyLTQ4MDktODU0OC01YTMzODE4NWE0MjUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaO26pGv2l4Mh+bMq/ylues4AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo0NGQ2OTY5Mi0xNmI3LTRlZmQtOThmOC1hNzUxNDQ4NzYzZGZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNodCNWOIsG1DNn/2cLiiQZ1wAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggo60V/QF0ebjdgQOT6izq9oxdbPKKUCfSdGn5/I1kGd+kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIc00lx1sLDnUp6LbFhbJJsAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIPuxACj6Z3QMwerG66VhzXxcE5xlToga7Le6RQ4/dtVHZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GUGLZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmI2YWVmZWY2LWI0ODItNDgwOS04NTQ4LTVhMzM4MTg1YTQyNS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjk0YjM5MTA3LTBkZmEtNGY4OC05NTNjLWNkYTlmOTQwMmFkN3JjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCCjrRX9AXR5uN2BA5PqLOr2jF1s8opQJ9J0afn8jWQZ36JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggVw4kUcOv0HVx0QjOULPiO84CEfnw0bi5+hbC1xoixR+iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggs3TplVQ9uqJXP6etB+X+apc2KS5S1mQ08Jal6wLDJ6l0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQMYor7dZyWUiF7uHKq6bE5mlJuV79+vcbxZpdIFV91x3ZLXbs3abm8RU+jOJ1/j7RIEUUsXSvMamJX83HVgPcE0=</c2pa:manifest></metadata></svg>

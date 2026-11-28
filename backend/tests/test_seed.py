@@ -3,7 +3,6 @@ import pytest
 from app.config import Settings
 from app.models import normalise_phone_e164
 from app.repo import MemoryRepo
-from app.safety import booking_host
 from app.seed import clinic_candidates, demo_profile, seed_demo
 
 
@@ -38,13 +37,22 @@ async def test_seed_demo_is_idempotent_and_adds_trusted_contact() -> None:
     assert contacts[0].email.endswith("@example.com")
 
 
-def test_clinic_candidates_are_only_the_mock_clinic() -> None:
-    s = settings(mock_clinic_url="https://sidekick-mock-clinic.onrender.com/")
+def test_clinic_candidates_are_the_three_mock_clinics_on_this_backend() -> None:
+    s = settings(public_base_url="https://sidekick-backend.onrender.com/")
     candidates = clinic_candidates(s)
-    assert len(candidates) == 2
-    assert len({c.name for c in candidates}) == 2
-    assert len({c.url for c in candidates}) == 2
-    assert {booking_host(c.url) for c in candidates} == {"sidekick-mock-clinic.onrender.com"}
+    assert [c.url for c in candidates] == [
+        "https://sidekick-backend.onrender.com/clinics/harbour",
+        "https://sidekick-backend.onrender.com/clinics/oldstreet",
+        "https://sidekick-backend.onrender.com/clinics/shoreditch",
+    ]
+    assert len({c.name for c in candidates}) == 3
+    assert s.booking_hosts == frozenset({"sidekick-backend.onrender.com"})
+
+
+def test_mock_clinic_url_overrides_where_the_clinics_are() -> None:
+    s = settings(public_base_url="https://a.example", mock_clinic_url="https://b.example/clinics/")
+    assert clinic_candidates(s)[0].url == "https://b.example/clinics/harbour"
+    assert s.booking_hosts == frozenset({"b.example"})
 
 
 def test_demo_mode_allow_list_is_only_the_mock_clinic() -> None:
@@ -75,4 +83,13 @@ def test_blank_env_values_mean_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.database_url is None
     assert s.tool_shared_secret is None
     assert s.booking_host_allowlist == ""
-    assert s.mock_clinic_url == "http://localhost:5174"
+    assert s.mock_clinic_url is None
+    assert s.clinics_url == "http://localhost:8000/clinics"
+
+
+async def test_seed_demo_with_consent_fixes_an_existing_profile() -> None:
+    repo = MemoryRepo()
+    first = await seed_demo(repo, settings())
+    assert first.consent_given_at is None
+    again = await seed_demo(repo, settings(), consent=True)
+    assert again.id == first.id and again.consent_given_at is not None

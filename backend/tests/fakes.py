@@ -7,10 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 
 from fastapi import FastAPI
 
+from app.clinics import ClinicDirectory
 from app.config import Settings
 from app.main import build_services, create_app
-from app.models import HSession, Profile, TrustedContact
-from app.orchestrator import OnChange
+from app.models import ClinicCandidate, HSession, Profile, TrustedContact
+from app.orchestrator import HClient, OnChange
 from app.repo import MemoryRepo, Repo
 from app.services import Services
 from app.state import UK
@@ -202,23 +203,48 @@ def margaret(consent: bool = True, phone: str = "+447700900123") -> Profile:
 class Harness:
     services: Services
     repo: Repo
-    h: FakeH
+    h: FakeH  # or another HClient
     clock: Clock
     profile: Profile
 
 
+# The two-clinic world the M3 tests were written against (FakeH answers for these URLs).
+TWO_CLINICS = [
+    ClinicCandidate(
+        name="Harbourside Example Clinic", url=f"{MOCK}/index.html", distance_miles=1.2
+    ),
+    ClinicCandidate(
+        name="Canal Street Example Practice", url=f"{MOCK}/index.html?clinic=b", distance_miles=2.4
+    ),
+]
+
+
 async def make_harness(
-    h: FakeH | None = None,
+    h: HClient | None = None,
     *,
     consent: bool = True,
     repo: Repo | None = None,
     phone: str = "+447700900123",
+    candidates: list[ClinicCandidate] | None = None,
+    research_when_needed: bool = False,
+    clinics: ClinicDirectory | None = None,
     **settings: object,
 ) -> Harness:
-    h = h or FakeH()
+    """A wired backend on MemoryRepo. Defaults keep the spec's re-search behaviour and the
+    two-clinic fake world; the integration tests pass the real mock clinics instead."""
+    h = h if h is not None else FakeH()
     repo = repo or MemoryRepo()
     clock = Clock()
-    services = build_services(make_settings(**settings), repo, h, clock=clock, poll_interval_s=0)
+    services = build_services(
+        make_settings(**settings),
+        repo,
+        h,
+        clinics=clinics or ClinicDirectory(clock=clock),
+        candidates=candidates if candidates is not None else TWO_CLINICS,
+        research_when_needed=research_when_needed,
+        clock=clock,
+        poll_interval_s=0,
+    )
     profile = await repo.add_profile(margaret(consent, phone))
     await repo.add_trusted_contact(
         TrustedContact(profile_id=profile.id, name="Sarah Example", email="sarah@example.com")

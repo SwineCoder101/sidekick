@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoreditch GP Rooms – Book</title>
+<style>
+  body { margin:0; font-family: 'Courier New', monospace; background:#fffbe6; color:#111; font-size:16px }
+  header { border-bottom:4px solid #111; padding:16px 24px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; background:#ffd60a }
+  .brand { font-weight:bold; font-size:24px; text-transform:uppercase }
+  .info { font-size:14px; text-align:right }
+  main { max-width:1000px; margin:24px auto; padding:0 20px 60px }
+  h1 { font-size:26px; margin:0 0 4px }
+  .tag { display:inline-block; border:2px solid #111; padding:4px 10px; margin:8px 6px 0 0; background:#fff }
+  table { border-collapse:collapse; width:100%; margin-top:18px; background:#fff }
+  th, td { border:2px solid #111; padding:6px; text-align:center; font-size:14px }
+  th { background:#111; color:#ffd60a }
+  td button { width:100%; font:bold 14px 'Courier New', monospace; padding:8px 4px; background:#c7f9cc; border:0; cursor:pointer }
+  td button:hover { background:#80ed99 }
+  td.x { background:repeating-linear-gradient(45deg,#eee,#eee 6px,#ddd 6px,#ddd 12px); color:#999 }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:30 }
+  .modal { background:#fff; border:4px solid #111; padding:22px; width:min(520px, 92vw); max-height:90vh; overflow:auto }
+  .modal h2 { margin-top:0 }
+  label { display:block; font-weight:bold; margin:12px 0 4px }
+  input, textarea { width:100%; box-sizing:border-box; font:16px 'Courier New', monospace; padding:8px; border:2px solid #111 }
+  .btn { font:bold 16px 'Courier New', monospace; padding:10px 18px; border:3px solid #111; background:#ffd60a; cursor:pointer; margin:14px 8px 0 0 }
+  .btn.alt { background:#fff }
+  .err { color:#c1121f; font-weight:bold; margin-top:8px }
+  .hidden { display:none !important }
+  .bar { position:fixed; top:0; left:0; right:0; background:#111; color:#fff; padding:14px 20px; z-index:40; display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+  .bar button { font:bold 14px 'Courier New', monospace; padding:8px 12px; cursor:pointer; border:2px solid #ffd60a }
+  .success { border:4px solid #111; background:#c7f9cc; padding:24px; text-align:center; margin-top:18px }
+  .success .ref { font-size:32px; font-weight:bold; letter-spacing:3px }
+  footer { text-align:center; font-size:13px; color:#666; padding:20px }
+</style>
+</head>
+<body>
+<div class="bar" id="cookiebar" role="dialog" aria-label="Cookies">
+  <span>🍪 This site uses cookies. Manage your preferences.</span>
+  <button id="cb-yes" style="background:#ffd60a">OK, accept</button>
+  <button id="cb-no" style="background:#111;color:#ffd60a">Necessary only</button>
+</div>
+<header>
+  <div class="brand">Shoreditch GP Rooms</div>
+  <div class="info" id="info"></div>
+</header>
+<main>
+  <h1>Book a walk-in-free GP slot</h1>
+  <div><span class="tag" id="fee"></span><span class="tag" id="pay"></span><span class="tag">Evening appointments</span></div>
+  <p>Pick a green slot in the timetable below. Striped slots are taken.</p>
+  <div style="overflow-x:auto"><table id="grid" aria-label="Appointment timetable"></table></div>
+  <div id="success" class="success hidden"></div>
+</main>
+<footer>Shoreditch GP Rooms is a fictional clinic for a hackathon demo. No real appointments are made.</footer>
+
+<div class="overlay hidden" id="ov">
+  <div class="modal" role="dialog" aria-labelledby="mtitle">
+    <h2 id="mtitle">Confirm your slot</h2>
+    <p id="mslot"></p>
+    <label for="fn">Patient name</label><input id="fn">
+    <label for="db">Date of birth (e.g. 01/02/1950)</label><input id="db">
+    <label for="ph">Contact number</label><input id="ph">
+    <label for="sym">Symptoms / reason (optional)</label><textarea id="sym"></textarea>
+    <label style="display:flex;gap:8px;font-weight:normal"><input type="checkbox" id="consent" style="width:auto"> I consent to Shoreditch GP Rooms storing my details for this appointment</label>
+    <div class="err" id="merr"></div>
+    <button class="btn" id="confirm">Confirm &amp; book</button><button class="btn alt" id="close">Cancel</button>
+  </div>
+</div>
+
+<script>
+const SLUG = 'shoreditch';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let info, chosen = null, vtype = 'in_person';
+$('cb-yes').onclick = $('cb-no').onclick = () => $('cookiebar').remove();
+
+async function load(){
+  info = await (await fetch(`/api/clinic/${SLUG}/info?type=${vtype}`)).json();
+  $('info').innerHTML = esc(info.address) + '<br>☎ ' + esc(info.phone);
+  $('fee').textContent = `Appointment: £${info.price}`; $('pay').textContent = info.payment;
+  let tb = document.getElementById('typebar');
+  if (!tb) { tb = document.createElement('div'); tb.id = 'typebar'; tb.setAttribute('role', 'radiogroup'); tb.setAttribute('aria-label', 'Appointment type'); tb.style.margin = '10px 0'; $('grid').parentNode.insertBefore(tb, $('grid')); }
+  tb.innerHTML = 'Show: ' + info.types.map(t => `<label style="margin-right:14px"><input type="radio" name="vtype" value="${t.type}" ${t.type===vtype?'checked':''}> ${esc(t.label)} (£${t.price})</label>`).join('') + (info.phone_note ? `<div style="font-size:14px;color:#555">${esc(info.phone_note)}</div>` : '');
+  tb.onchange = e => { if (e.target.name === 'vtype') { vtype = e.target.value; load(); } };
+  // build a week timetable: columns = days, rows = all clinic times seen
+  const days = [], seen = new Set();
+  const today = new Date(); let d = new Date(today);
+  while (days.length < 6) { d.setDate(d.getDate()+1); if (d.getDay() !== 0) days.push(new Date(d)); }
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`;
+  const times = [...new Set(info.slots.map(s => s.time))].sort();
+  const avail = new Map(info.slots.map(s => [s.date+'T'+s.time, s]));
+  let html = '<tr><th>Time</th>' + days.map(x => `<th>${x.toLocaleDateString('en-GB',{weekday:'short', day:'numeric', month:'short'})}</th>`).join('') + '</tr>';
+  for (const t of times) {
+    html += `<tr><th>${t}</th>`;
+    for (const x of days) {
+      const s = avail.get(iso(x)+'T'+t);
+      html += s ? `<td><button data-key="${s.date}T${s.time}" aria-label="Book ${esc(s.day_text)} at ${esc(s.time_text)} with ${esc(s.doctor)}">FREE</button></td>` : '<td class="x" aria-label="Taken">—</td>';
+    }
+    html += '</tr>';
+  }
+  $('grid').innerHTML = html;
+  $('grid').onclick = e => {
+    const b = e.target.closest('[data-key]'); if (!b) return;
+    chosen = avail.get(b.dataset.key);
+    $('mslot').textContent = `${vtype === 'phone' ? 'Phone appointment' : 'In person'}: ${chosen.day_text} at ${chosen.time_text} with ${chosen.doctor}. Fee £${info.price}, ${info.payment.toLowerCase()}.`;
+    $('merr').textContent = ''; $('ov').classList.remove('hidden');
+  };
+}
+$('close').onclick = () => $('ov').classList.add('hidden');
+$('confirm').onclick = async () => {
+  if ($('fn').value.trim().length < 2 || !$('db').value.trim() || $('ph').value.replace(/\D/g,'').length < 10) { $('merr').textContent = 'Name, date of birth and contact number are required.'; return; }
+  if (!$('consent').checked) { $('merr').textContent = 'Please tick the consent box.'; return; }
+  $('confirm').textContent = 'Booking…';
+  const r = await fetch(`/api/clinic/${SLUG}/book`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({date:chosen.date, time:chosen.time, type:vtype, name:$('fn').value.trim(), dob:$('db').value.trim(), phone:$('ph').value, reason:$('sym').value})});
+  const j = await r.json();
+  $('confirm').textContent = 'Confirm & book';
+  if (!r.ok) { $('merr').textContent = (j.detail && j.detail.message) || 'Booking failed.'; return; }
+  $('ov').classList.add('hidden');
+  $('success').classList.remove('hidden');
+  $('success').innerHTML = `<div>BOOKED ✔</div><div>Reference</div><div class="ref">${esc(j.reference)}</div><p>${vtype === 'phone' ? 'Phone appointment, ' : ''}${esc(chosen.day_text)}, ${esc(chosen.time_text)} with ${esc(j.doctor)}<br>${esc(info.address)}</p>`;
+  $('success').scrollIntoView();
+};
+load();
+</script>
+</body>
+</html>

@@ -3,7 +3,9 @@
 Refuses to run against any host that is not the configured mock clinic.
 
 Usage (from backend/):
-    uv run python -m scripts.try_booking --slot 2026-12-01T10:30
+    uv run python -m scripts.try_booking --slot 2026-12-01T10:00 [--url .../clinics/oldstreet]
+
+Pick a free slot from the clinic page first. The default URL is {PUBLIC_BASE_URL}/clinics/harbour.
 """
 
 import argparse
@@ -22,13 +24,13 @@ from scripts._common import Stopwatch, make_client, report_change
 async def main() -> None:
     settings = get_settings()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", default=f"{settings.mock_clinic_url.rstrip('/')}/book.html")
+    parser.add_argument("--url", default=f"{settings.clinics_url}/harbour")
     parser.add_argument("--slot", required=True, help="UK local time, e.g. 2026-12-01T10:30")
     args = parser.parse_args()
 
-    mock_host = urlparse(settings.mock_clinic_url).hostname
+    mock_host = settings.mock_clinic_host
     if urlparse(args.url).hostname != mock_host:
-        sys.exit(f"Refusing to book on a host other than the mock clinic ({mock_host}).")
+        sys.exit(f"Refusing to book on a host other than the mock clinics ({mock_host}).")
 
     slot_start = datetime.fromisoformat(args.slot).replace(tzinfo=UK)
     task = build_booking_task(

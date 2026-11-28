@@ -19,11 +19,24 @@ class Settings(BaseSettings):
     search_max_time_s: int = 120
     booking_max_time_s: int = 180
 
+    # Public HTTPS address of this backend. ElevenLabs and H's cloud browsers reach it here.
     public_base_url: str | None = None
-    mock_clinic_url: str = "http://localhost:5174"
+    # Where the mock clinic pages live. Defaults to {PUBLIC_BASE_URL}/clinics, served by this
+    # backend. Set it only to point the agents somewhere else.
+    mock_clinic_url: str | None = None
     booking_host_allowlist: str = ""
 
     tool_shared_secret: str | None = None
+
+    # ElevenLabs agent used by the /phone page (a public agent, so no key is needed there).
+    elevenlabs_agent_id: str | None = None
+    # Run simulated agents instead of H, even with HAI_API_KEY set. Without a key they are
+    # always simulated.
+    simulate_agents: bool = False
+
+    # Confirmation and alert emails. Without RESEND_API_KEY emails are logged, not sent.
+    resend_api_key: str | None = None
+    email_from: str = "Sidekick <onboarding@resend.dev>"
 
     # Postgres connection string. When unset the app uses the in-memory repository.
     database_url: str | None = None
@@ -43,8 +56,21 @@ class Settings(BaseSettings):
         return value
 
     @property
+    def base_url(self) -> str:
+        return (self.public_base_url or "http://localhost:8000").rstrip("/")
+
+    @property
+    def clinics_url(self) -> str:
+        """Base address of the mock clinic sites: {clinics_url}/<slug>."""
+        return (self.mock_clinic_url or f"{self.base_url}/clinics").rstrip("/")
+
+    @property
     def mock_clinic_host(self) -> str | None:
-        return urlparse(self.mock_clinic_url).hostname
+        return urlparse(self.clinics_url).hostname
+
+    @property
+    def agents_simulated(self) -> bool:
+        return self.simulate_agents or not self.hai_api_key
 
     @property
     def booking_hosts(self) -> frozenset[str]:

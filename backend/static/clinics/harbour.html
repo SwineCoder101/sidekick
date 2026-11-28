@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour Health Clinic – Private GP, Hoxton</title>
+<style>
+  body { margin:0; font-family: Georgia, 'Times New Roman', serif; background:#f6f3ee; color:#222; font-size:17px; }
+  header { background:#0f4c5c; color:#fff; padding:18px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header .brand { font-size:24px; } header .brand small { display:block; font-size:13px; opacity:.8; font-family:Arial }
+  header .contact { font-family:Arial; font-size:14px; text-align:right }
+  main { max-width:820px; margin:28px auto; padding:0 20px 90px; }
+  .box { background:#fff; border-radius:10px; padding:26px; box-shadow:0 1px 4px rgba(0,0,0,.08); margin-bottom:18px; }
+  h1 { margin:0 0 6px; font-size:28px } h2 { font-size:21px; margin:0 0 10px }
+  .price { display:inline-block; background:#e7f2ef; color:#0f4c5c; padding:6px 12px; border-radius:20px; font-family:Arial; font-weight:bold; margin:8px 8px 0 0 }
+  button { font: bold 16px Arial; padding:11px 20px; border-radius:6px; border:0; background:#e36414; color:#fff; cursor:pointer }
+  button.ghost { background:#fff; color:#0f4c5c; border:2px solid #0f4c5c }
+  .days { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 18px }
+  .days button { background:#fff; color:#0f4c5c; border:2px solid #0f4c5c; font-weight:normal }
+  .days button.on { background:#0f4c5c; color:#fff }
+  .times { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px }
+  .times button { background:#fff; color:#222; border:1px solid #bbb; font-weight:normal; text-align:left }
+  .times button.on { border:2px solid #e36414; background:#fff4ec }
+  label { display:block; font:bold 15px Arial; margin:14px 0 4px }
+  input, textarea { font:16px Arial; padding:9px; border:1px solid #999; border-radius:6px; width:100%; max-width:420px; box-sizing:border-box }
+  textarea { max-width:100%; min-height:80px }
+  .err { color:#b00020; font:bold 15px Arial; margin-top:10px }
+  .row { display:flex; gap:10px; margin-top:20px; flex-wrap:wrap }
+  .hidden { display:none !important }
+  #cookies { position:fixed; inset:auto 0 0 0; background:#222; color:#fff; padding:18px 24px; font-family:Arial; z-index:10 }
+  #cookies button { margin:10px 10px 0 0 }
+  .ok { background:#0f4c5c; color:#fff; border-radius:10px; padding:26px; text-align:center }
+  .ok .ref { font: bold 32px Arial; letter-spacing:3px; margin-top:8px }
+  dl { display:grid; grid-template-columns:170px 1fr; gap:6px 12px; font-family:Arial }
+  dt { font-weight:bold } dd { margin:0 }
+  footer { text-align:center; font:13px Arial; color:#777; padding:20px }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Harbour Health Clinic<small>Private GP · Hoxton, London</small></div>
+  <div class="contact" id="contact"></div>
+</header>
+<main>
+  <section id="s-home" class="box">
+    <h1>See a private GP this week</h1>
+    <p>Same-week appointments with experienced GPs. No membership needed.</p>
+    <div><span class="price" id="price"></span><span class="price" id="pay"></span><span class="price">15 minute appointment</span></div>
+    <div class="row"><button id="go">Book a GP appointment</button><button class="ghost" onclick="document.getElementById('soon').textContent='Online repeat prescriptions are coming soon.'">Repeat prescriptions</button></div>
+    <p id="soon" style="font-family:Arial;color:#777"></p>
+  </section>
+
+  <section id="s-slot" class="box hidden">
+    <h2>Step 1 of 3 · Choose a day and time</h2>
+    <div style="font:bold 15px Arial;margin-top:6px">Appointment type</div>
+    <div class="days" id="types" role="radiogroup" aria-label="Appointment type"></div>
+    <p id="pnote" style="font-family:Arial;color:#555;margin:0 0 8px"></p>
+    <div class="days" id="days"></div>
+    <div class="times" id="times"></div>
+    <div class="err" id="slot-err"></div>
+    <div class="row"><button id="slot-next">Continue</button><button class="ghost" data-go="home">Back</button></div>
+  </section>
+
+  <section id="s-details" class="box hidden">
+    <h2>Step 2 of 3 · Patient details</h2>
+    <label for="name">Full name</label><input id="name" autocomplete="name">
+    <label for="dob">Date of birth (DD/MM/YYYY)</label><input id="dob" placeholder="DD/MM/YYYY" style="max-width:200px">
+    <label for="phone">Mobile number</label><input id="phone" style="max-width:240px">
+    <label for="email">Email address</label><input id="email" type="email">
+    <label for="reason">Reason for your visit</label><textarea id="reason"></textarea>
+    <div class="err" id="det-err"></div>
+    <div class="row"><button id="det-next">Continue</button><button class="ghost" data-go="slot">Back</button></div>
+  </section>
+
+  <section id="s-review" class="box hidden">
+    <h2>Step 3 of 3 · Review and book</h2>
+    <dl id="review"></dl>
+    <label style="font-weight:normal;display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" id="agree" style="width:auto"> I agree to the clinic's cancellation policy (24 hours' notice)</label>
+    <div class="err" id="rev-err"></div>
+    <div class="row"><button id="book">Book appointment</button><button class="ghost" data-go="slot">Change time</button></div>
+  </section>
+
+  <section id="s-done" class="hidden">
+    <div class="ok"><div style="font-size:24px">Your appointment is booked</div><div>Booking reference</div><div class="ref" id="ref"></div></div>
+    <div class="box" style="margin-top:18px"><dl id="done"></dl><p style="font-family:Arial">Payment is taken at the clinic on the day. To cancel, call us and quote your reference.</p></div>
+  </section>
+</main>
+<footer>Harbour Health Clinic is a fictional clinic for a hackathon demo. No real appointments are made.</footer>
+
+<div id="cookies" role="dialog" aria-label="Cookie consent">
+  <strong>We value your privacy</strong>
+  <div>We use essential cookies to run this site and optional cookies for analytics and marketing.</div>
+  <button id="ck-all">Accept all</button><button id="ck-ess" class="ghost" style="background:#222;color:#fff;border-color:#fff">Essential cookies only</button>
+</div>
+
+<script>
+const SLUG = 'harbour';
+let info, day = null, slot = null, vtype = 'in_person';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function show(id){ document.querySelectorAll('main > section').forEach(s=>s.classList.add('hidden')); $('s-'+id).classList.remove('hidden'); scrollTo(0,0); }
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) show(g.dataset.go); });
+$('ck-all').onclick = $('ck-ess').onclick = () => $('cookies').remove();
+
+async function load(){
+  info = await (await fetch(`/api/clinic/${SLUG}/info?type=${vtype}`)).json();
+  $('contact').innerHTML = esc(info.address) + '<br>Tel ' + esc(info.phone);
+  $('price').textContent = info.types.map(t => `${t.label} £${t.price}`).join(' · ');
+  $('pay').textContent = info.payment;
+  $('types').innerHTML = info.types.map(t => `<button role="radio" aria-checked="${t.type===vtype}" class="${t.type===vtype?'on':''}" data-type="${t.type}">${esc(t.label)} · £${t.price}</button>`).join('');
+  $('pnote').textContent = info.phone_note || '';
+}
+$('types').onclick = async e => { const b = e.target.closest('[data-type]'); if (b && b.dataset.type !== vtype){ vtype = b.dataset.type; day = null; slot = null; await load(); renderDays(); } };
+function renderDays(){
+  const days = [...new Map(info.slots.map(s=>[s.date, s.day_text])).entries()];
+  if (!day && days.length) day = days[0][0];
+  $('days').innerHTML = days.map(([d,t]) => `<button class="${d===day?'on':''}" data-day="${d}">${esc(t)}</button>`).join('');
+  const times = info.slots.filter(s=>s.date===day);
+  $('times').innerHTML = times.length ? times.map(s => `<button class="${slot&&slot.date===s.date&&slot.time===s.time?'on':''}" data-time="${s.time}" aria-label="${esc(s.day_text)} at ${esc(s.time_text)} with ${esc(s.doctor)}">${esc(s.time_text)}<br><small>${esc(s.doctor)}</small></button>`).join('') : '<p>No appointments left on this day.</p>';
+}
+$('days').onclick = e => { const b = e.target.closest('[data-day]'); if (b){ day = b.dataset.day; renderDays(); } };
+$('times').onclick = e => { const b = e.target.closest('[data-time]'); if (b){ slot = info.slots.find(s=>s.date===day && s.time===b.dataset.time); $('slot-err').textContent=''; renderDays(); } };
+$('go').onclick = async () => { await load(); renderDays(); show('slot'); };
+$('slot-next').onclick = () => slot ? show('details') : ($('slot-err').textContent = 'Please choose an appointment time.');
+$('det-next').onclick = () => {
+  const errs = [];
+  if ($('name').value.trim().length < 2) errs.push('Enter the patient\'s full name.');
+  if (!/^\d{1,2}\/\d{1,2}\/\d{4}$/.test($('dob').value.trim())) errs.push('Enter date of birth as DD/MM/YYYY.');
+  if ($('phone').value.replace(/\D/g,'').length < 10) errs.push('Enter a valid mobile number.');
+  if ($('reason').value.trim().length < 3) errs.push('Tell us briefly why you are visiting.');
+  $('det-err').innerHTML = errs.join('<br>');
+  if (errs.length) return;
+  $('review').innerHTML = [['Clinic', info.name], ['Appointment type', vtype === 'phone' ? 'Phone appointment' : 'In person'], ['Date', slot.day_text], ['Time', slot.time_text], ['Doctor', slot.doctor], ['Patient', $('name').value], ['Date of birth', $('dob').value], ['Price', `£${info.price} – ${info.payment}`]].map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('');
+  show('review');
+};
+$('book').onclick = async () => {
+  if (!$('agree').checked) { $('rev-err').textContent = 'Please agree to the cancellation policy.'; return; }
+  $('book').disabled = true; $('book').textContent = 'Booking…';
+  const r = await fetch(`/api/clinic/${SLUG}/book`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({date:slot.date, time:slot.time, type:vtype, name:$('name').value.trim(), dob:$('dob').value.trim(), phone:$('phone').value.trim(), email:$('email').value.trim(), reason:$('reason').value.trim()})});
+  const j = await r.json();
+  $('book').disabled = false; $('book').textContent = 'Book appointment';
+  if (!r.ok) { $('rev-err').textContent = (j.detail && j.detail.message) || 'Booking failed.'; return; }
+  $('ref').textContent = j.reference;
+  $('done').innerHTML = [['Reference', j.reference], ['Clinic', info.name], ['Appointment type', vtype === 'phone' ? 'Phone appointment' : 'In person'], ['Address', info.address], ['Date', slot.day_text], ['Time', slot.time_text], ['Doctor', j.doctor], ['Price', `£${info.price} – ${info.payment}`]].map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('');
+  show('done');
+};
+load();
+</script>
+</body>
+</html>

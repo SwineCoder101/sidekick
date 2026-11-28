@@ -61,8 +61,10 @@ create table clinic_options (
   -- numeric, not int: Availability.price_gbp is a float, so £79.50 survives.
   price_gbp numeric,
   payment text not null default 'unknown' check (payment in ('at_visit', 'prepay', 'unknown')),
+  visit_type text not null default 'in_person' check (visit_type in ('in_person', 'phone', 'video')),
   slots jsonb not null default '[]',
   distance_miles numeric,
+  notes text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -77,6 +79,7 @@ create table agent_runs (
   result jsonb,
   agent_view_url text,
   error_code text,
+  steps int,
   generation int not null default 0,
   started_at timestamptz not null default now(),
   finished_at timestamptz

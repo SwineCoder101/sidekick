@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field, JsonValue
 class Slot(BaseModel):
     start: datetime
     type: Literal["in_person", "phone", "video"] = "in_person"
+    # Set when this type of appointment has its own price (phone is often cheaper).
+    price_gbp: float | None = None
 
 
 class Availability(BaseModel):
@@ -115,12 +117,16 @@ RegistrationStatus = Literal["true", "false", "needs_consent"]
 
 
 class EventKind(StrEnum):
-    """Values of events.kind. technical-spec section 7, plus consent_recorded."""
+    """Values of events.kind: technical-spec section 7, plus consent_recorded, search_started,
+    options_presented and confirmation_prepared."""
 
     transcript = "transcript"
     state_changed = "state_changed"
     summary_updated = "summary_updated"
     consent_recorded = "consent_recorded"
+    search_started = "search_started"
+    options_presented = "options_presented"
+    confirmation_prepared = "confirmation_prepared"
     agent_started = "agent_started"
     agent_finished = "agent_finished"
     option_added = "option_added"
@@ -197,8 +203,11 @@ class ClinicOption(BaseModel):
     booking_url: str
     price_gbp: float | None = None
     payment: Payment = "unknown"
+    visit_type: VisitType = "in_person"
     slots: list[Slot] = []
     distance_miles: float | None = None
+    # What the clinic says about this kind of appointment, e.g. when phone is not suitable.
+    notes: str = ""
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -212,6 +221,7 @@ class AgentRun(BaseModel):
     result: dict[str, JsonValue] | None = None
     agent_view_url: str | None = None
     error_code: str | None = None
+    steps: int | None = None
     generation: int = 0
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None

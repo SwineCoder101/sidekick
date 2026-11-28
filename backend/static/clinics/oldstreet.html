@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old Street Medical Rooms | Private Doctor London EC1</title>
+<style>
+  body { margin:0; font-family: 'Helvetica Neue', Arial, sans-serif; color:#1a1a2e; background:#fff; font-size:16px }
+  .top { background:#1a1a2e; color:#cfd3ff; font-size:13px; padding:6px 24px; text-align:right }
+  header { padding:18px 24px; border-bottom:1px solid #e5e5ef; display:flex; align-items:center; gap:24px; flex-wrap:wrap }
+  .brand { font-weight:800; font-size:22px; letter-spacing:-.5px } .brand span { color:#6c63ff }
+  nav a { color:#1a1a2e; margin-right:16px; text-decoration:none; font-size:15px }
+  .hero { background:linear-gradient(120deg,#6c63ff,#8f88ff); color:#fff; padding:36px 24px }
+  .hero h1 { margin:0 0 6px; font-size:32px } .hero p { margin:0; opacity:.9 }
+  .wrap { max-width:960px; margin:0 auto; padding:24px; display:grid; grid-template-columns: 1fr 300px; gap:28px }
+  @media (max-width:800px){ .wrap { grid-template-columns:1fr } }
+  form { border:1px solid #e5e5ef; border-radius:14px; padding:24px }
+  fieldset { border:0; padding:0; margin:0 0 18px }
+  legend { font-weight:700; font-size:18px; margin-bottom:8px }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+  label { display:block; font-size:14px; color:#555; margin:10px 0 4px }
+  input, select, textarea { width:100%; box-sizing:border-box; font:inherit; padding:10px; border:1px solid #c8c8d8; border-radius:8px; background:#fafaff }
+  textarea { min-height:80px }
+  .dob { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:8px }
+  .submit { background:#6c63ff; color:#fff; border:0; padding:14px 22px; font:700 17px inherit; border-radius:10px; cursor:pointer; width:100% }
+  .msg { padding:12px; border-radius:8px; margin-bottom:14px }
+  .msg.bad { background:#ffe9ec; color:#9b1c31 }
+  aside .card { background:#f4f3ff; border-radius:14px; padding:18px; margin-bottom:14px }
+  aside .fee { font-size:30px; font-weight:800; color:#6c63ff }
+  .done { text-align:center; padding:30px; border:2px solid #6c63ff; border-radius:14px }
+  .done .ref { font-size:30px; font-weight:800; letter-spacing:2px; color:#6c63ff; margin:8px 0 }
+  .hidden { display:none !important }
+  #consent { position:fixed; inset:0; background:rgba(26,26,46,.55); display:flex; align-items:center; justify-content:center; z-index:20 }
+  #consent .modal { background:#fff; border-radius:14px; padding:24px; max-width:460px; margin:16px }
+  #consent button { margin:12px 8px 0 0; padding:10px 16px; border-radius:8px; border:2px solid #6c63ff; font:700 15px inherit; cursor:pointer }
+  footer { text-align:center; font-size:13px; color:#888; padding:24px }
+</style>
+</head>
+<body>
+<div class="top" id="topbar"></div>
+<header>
+  <div class="brand">Old Street <span>Medical Rooms</span></div>
+  <nav><a href="#">Services</a><a href="#">Our doctors</a><a href="#">Fees</a><a href="#book">Book online</a></nav>
+</header>
+<div class="hero"><h1>Private GP appointments in EC1</h1><p>Request your appointment below. Most patients are seen within 48 hours.</p></div>
+
+<div class="wrap">
+  <div>
+    <form id="book" novalidate>
+      <div id="msg"></div>
+      <fieldset>
+        <legend>1. Appointment</legend>
+        <label for="appt-date">Preferred date</label>
+        <select id="appt-date"><option value="">Loading dates…</option></select>
+        <label for="appt-time">Available times</label>
+        <select id="appt-time" disabled><option value="">Choose a date first</option></select>
+      </fieldset>
+      <fieldset>
+        <legend>2. Your details</legend>
+        <div class="grid2">
+          <div><label for="first">First name</label><input id="first" autocomplete="given-name"></div>
+          <div><label for="last">Last name</label><input id="last" autocomplete="family-name"></div>
+        </div>
+        <label>Date of birth</label>
+        <div class="dob">
+          <select id="dob-d" aria-label="Day of birth"></select>
+          <select id="dob-m" aria-label="Month of birth"></select>
+          <select id="dob-y" aria-label="Year of birth"></select>
+        </div>
+        <div class="grid2">
+          <div><label for="tel">Telephone</label><input id="tel" type="tel"></div>
+          <div><label for="mail">Email</label><input id="mail" type="email"></div>
+        </div>
+        <label for="notes">What would you like to discuss with the doctor?</label>
+        <textarea id="notes"></textarea>
+      </fieldset>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:#1a1a2e"><input type="checkbox" id="terms" style="width:auto;margin-top:3px"> I have read the terms and agree that the consultation fee is payable at the clinic.</label>
+      <br>
+      <button class="submit" type="submit" id="submit">Request appointment</button>
+    </form>
+    <div id="done" class="done hidden"></div>
+  </div>
+  <aside>
+    <div class="card"><div>Consultation fee</div><div class="fee" id="fee"></div><div id="payment"></div></div>
+    <div class="card"><strong>Find us</strong><div id="addr"></div><div id="tel-info"></div></div>
+    <div class="card"><strong>Opening hours</strong><div>Mon–Fri 9am–6pm<br>Sat 9am–1pm</div></div>
+  </aside>
+</div>
+<footer>Old Street Medical Rooms is a fictional clinic for a hackathon demo. No real appointments are made.</footer>
+
+<div id="consent" role="dialog" aria-label="Cookie settings">
+  <div class="modal">
+    <h3 style="margin-top:0">Your cookie choices</h3>
+    <p>We and our partners use cookies to personalise content and measure our marketing.</p>
+    <button id="c-accept" style="background:#6c63ff;color:#fff">Accept all cookies</button>
+    <button id="c-reject" style="background:#fff;color:#6c63ff">Reject all</button>
+  </div>
+</div>
+
+<script>
+const SLUG = 'oldstreet';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let info;
+$('c-accept').onclick = $('c-reject').onclick = () => $('consent').remove();
+
+const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+$('dob-d').innerHTML = '<option value="">Day</option>' + Array.from({length:31},(_,i)=>`<option>${i+1}</option>`).join('');
+$('dob-m').innerHTML = '<option value="">Month</option>' + months.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('');
+const yNow = new Date().getFullYear();
+$('dob-y').innerHTML = '<option value="">Year</option>' + Array.from({length:105},(_,i)=>`<option>${yNow-i}</option>`).join('');
+
+async function load(){
+  info = await (await fetch(`/api/clinic/${SLUG}/info`)).json();
+  $('topbar').textContent = `${info.address} · Call ${info.phone}`;
+  $('fee').textContent = `£${info.price}`; $('payment').textContent = info.payment;
+  $('addr').textContent = info.address; $('tel-info').textContent = 'Tel ' + info.phone;
+  const days = [...new Map(info.slots.map(s=>[s.date, s.day_text])).entries()];
+  $('appt-date').innerHTML = '<option value="">Select a date</option>' + days.map(([d,t])=>`<option value="${d}">${esc(t)}</option>`).join('');
+}
+$('appt-date').onchange = () => {
+  const d = $('appt-date').value;
+  const times = info.slots.filter(s=>s.date===d);
+  $('appt-time').disabled = !d;
+  $('appt-time').innerHTML = d ? '<option value="">Select a time</option>' + times.map(s=>`<option value="${s.time}">${esc(s.time_text)} – ${esc(s.doctor)}</option>`).join('') : '<option value="">Choose a date first</option>';
+};
+$('book').onsubmit = async e => {
+  e.preventDefault();
+  const errs = [];
+  if (!$('appt-date').value || !$('appt-time').value) errs.push('Please choose a date and time.');
+  if (!$('first').value.trim() || !$('last').value.trim()) errs.push('Please enter your first and last name.');
+  if (!$('dob-d').value || !$('dob-m').value || !$('dob-y').value) errs.push('Please enter your date of birth.');
+  if ($('tel').value.replace(/\D/g,'').length < 10) errs.push('Please enter a telephone number.');
+  if (!$('terms').checked) errs.push('Please accept the terms.');
+  $('msg').innerHTML = errs.length ? `<div class="msg bad">${errs.join('<br>')}</div>` : '';
+  if (errs.length) { scrollTo(0,0); return; }
+  $('submit').disabled = true; $('submit').textContent = 'Sending request…';
+  const dob = `${String($('dob-d').value).padStart(2,'0')}/${String($('dob-m').value).padStart(2,'0')}/${$('dob-y').value}`;
+  const slot = info.slots.find(s=>s.date===$('appt-date').value && s.time===$('appt-time').value);
+  const r = await fetch(`/api/clinic/${SLUG}/book`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({date:slot.date, time:slot.time, name:`${$('first').value.trim()} ${$('last').value.trim()}`, dob, phone:$('tel').value, email:$('mail').value, reason:$('notes').value})});
+  const j = await r.json();
+  $('submit').disabled = false; $('submit').textContent = 'Request appointment';
+  if (!r.ok) { $('msg').innerHTML = `<div class="msg bad">${esc((j.detail&&j.detail.message)||'Something went wrong.')}</div>`; scrollTo(0,0); return; }
+  $('book').classList.add('hidden');
+  $('done').classList.remove('hidden');
+  $('done').innerHTML = `<h2>Appointment confirmed</h2><div>Your confirmation number</div><div class="ref">${esc(j.reference)}</div>
+    <p>${esc(slot.day_text)} at ${esc(slot.time_text)} with ${esc(j.doctor)}<br>${esc(info.address)}<br>Fee £${info.price}, ${esc(info.payment.toLowerCase())}.</p>`;
+};
+load();
+</script>
+</body>
+</html>

@@ -8,8 +8,9 @@ to route calls and messages to your own test phones.
 from datetime import date
 from uuid import UUID
 
+from app.clinics import CLINICS
 from app.config import Settings
-from app.models import ClinicCandidate, Profile, TrustedContact, normalise_phone_e164
+from app.models import ClinicCandidate, Profile, TrustedContact, normalise_phone_e164, utcnow
 from app.repo import Repo
 
 FALLBACK_CALLER_NUMBER = "+447700900123"
@@ -42,31 +43,35 @@ def demo_trusted_contact(settings: Settings, profile_id: UUID) -> TrustedContact
 
 
 def clinic_candidates(settings: Settings) -> list[ClinicCandidate]:
-    """CLINIC_CANDIDATES: the mock clinic, served twice under different names and paths.
+    """CLINIC_CANDIDATES: the three mock clinics this backend serves at {clinics_url}/<slug>.
 
     The owner adds real clinic sites only after reading their terms (implementation spec
-    section 12). Booking stays restricted to the mock clinic by the allow-list regardless.
+    section 12). Booking stays restricted to the mock clinics by the allow-list regardless.
     """
-    base = settings.mock_clinic_url.rstrip("/")
     return [
         ClinicCandidate(
-            name="Harbourside Example Clinic",
-            url=f"{base}/index.html",
-            distance_miles=1.2,
-        ),
-        ClinicCandidate(
-            name="Canal Street Example Practice",
-            url=f"{base}/index.html?clinic=b",
-            distance_miles=2.4,
-        ),
+            name=clinic.name,
+            url=f"{settings.clinics_url}/{slug}",
+            distance_miles=clinic.distance_miles,
+        )
+        for slug, clinic in CLINICS.items()
     ]
 
 
-async def seed_demo(repo: Repo, settings: Settings) -> Profile:
-    """Load the demo profile and trusted contact. Safe to run more than once."""
+async def seed_demo(repo: Repo, settings: Settings, *, consent: bool = False) -> Profile:
+    """Load the demo profile and trusted contact. Safe to run more than once.
+
+    consent=True records Margaret's consent as already given, for the browser demo, whose
+    agent prompt has no consent step. The phone path (M5) asks for it on the first call.
+    """
     profile = demo_profile(settings)
+    if consent:
+        profile.consent_given_at = utcnow()
     existing = await repo.get_profile_by_phone(profile.phone_e164)
     if existing is not None:
+        if consent and existing.consent_given_at is None:
+            existing.consent_given_at = utcnow()
+            existing = await repo.update_profile(existing)
         return existing
     saved = await repo.add_profile(profile)
     await repo.add_trusted_contact(demo_trusted_contact(settings, saved.id))

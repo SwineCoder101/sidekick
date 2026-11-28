@@ -203,8 +203,9 @@ async def test_research_cancels_older_runs_and_ignores_their_results() -> None:
     assert all(r.status == "interrupted" and r.error_code == "superseded" for r in old)
     options = await hx.repo.list_options(sid)
     assert {o.generation for o in options} == {1}
-    # The new search used the new window.
-    assert "Wednesday 2 December 2026" in hx.h.runs[2].task
+    # The new search covers the 7-day horizon, which includes the new window.
+    assert "Saturday 28 November 2026" in hx.h.runs[2].task
+    assert "Saturday 5 December 2026" in hx.h.runs[2].task
 
 
 async def test_result_from_an_older_generation_is_stored_but_not_offered() -> None:

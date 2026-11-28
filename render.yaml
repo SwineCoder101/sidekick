@@ -1,6 +1,9 @@
 # Render Blueprint. In Render: New > Blueprint, pick this repository.
-# The free web plan sleeps when idle, which makes the first webhook of a call
-# time out. Switch the backend to "starter" before rehearsing phone calls.
+#
+# One web service serves everything: the ElevenLabs tools, the phone page (/phone), the
+# dashboard (/dashboard) and the three mock clinic sites (/clinics/<slug>) the H agents operate.
+# The free plan sleeps when idle, which makes the first tool call of a call time out. Switch to
+# "starter" before rehearsing.
 services:
   - type: web
     name: sidekick-backend
@@ -9,7 +12,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install uv && uv sync --no-dev
-    startCommand: uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uv run --no-dev uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /healthz
     autoDeploy: true
     envVars:
@@ -17,25 +20,30 @@ services:
         value: 3.12.7
       - key: DEMO_MODE
         value: "true"
+      # This service's own public URL, e.g. https://sidekick-backend.onrender.com
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: TOOL_SHARED_SECRET
+        generateValue: true
+      # Supabase Postgres, Session pooler connection string (see docs/deploy.md).
+      - key: DATABASE_URL
+        sync: false
       - key: HAI_BASE_URL
         value: https://agp.eu.hcompany.ai/api/v2
       - key: HAI_AGENT
         value: h/web-surfer-flash
       - key: HAI_API_KEY
         sync: false
-      - key: TOOL_SHARED_SECRET
-        generateValue: true
-      - key: PUBLIC_BASE_URL
+      # "true" rehearses with simulated agents even when HAI_API_KEY is set.
+      - key: SIMULATE_AGENTS
+        value: "false"
+      - key: ELEVENLABS_AGENT_ID
         sync: false
-      - key: MOCK_CLINIC_URL
+      - key: RESEND_API_KEY
         sync: false
-      - key: BOOKING_HOST_ALLOWLIST
+      - key: EMAIL_FROM
+        value: Sidekick <onboarding@resend.dev>
+      - key: DEMO_EMAIL
         sync: false
-
-  - type: web
-    name: sidekick-mock-clinic
-    runtime: static
-    rootDir: mock-clinic
-    buildCommand: "true"
-    staticPublishPath: .
-    autoDeploy: true
+      - key: DEMO_CONTACT_EMAIL
+        sync: false

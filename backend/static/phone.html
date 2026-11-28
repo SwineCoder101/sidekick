@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111">
+<title>Phone</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+  html, body { margin:0; height:100%; background:#111; color:#fff; font-family:-apple-system, 'Segoe UI', Roboto, sans-serif }
+  .screen { max-width:430px; height:100%; margin:0 auto; display:flex; flex-direction:column; align-items:center; padding:48px 24px 40px }
+  .avatar { width:110px; height:110px; border-radius:50%; background:linear-gradient(135deg,#2a9d8f,#264653); display:flex; align-items:center; justify-content:center; font-size:48px; font-weight:600; margin-top:20px }
+  .name { font-size:32px; margin-top:18px; font-weight:400 }
+  .number { color:#aaa; margin-top:4px; font-size:17px }
+  .status { color:#aaa; margin-top:10px; font-size:17px; min-height:24px }
+  .keypad { display:grid; grid-template-columns:repeat(3, 76px); gap:18px 26px; margin-top:auto }
+  .key { width:76px; height:76px; border-radius:50%; background:#333; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:30px; user-select:none }
+  .key small { font-size:10px; letter-spacing:2px; color:#bbb }
+  .controls { display:flex; gap:40px; margin-top:34px; align-items:center }
+  .call, .end { width:78px; height:78px; border-radius:50%; border:0; display:flex; align-items:center; justify-content:center; cursor:pointer }
+  .call { background:#34c759 } .end { background:#ff3b30 }
+  .call svg, .end svg { width:34px; height:34px; fill:#fff }
+  .end svg { transform:rotate(135deg) }
+  .speaking { margin-top:30px; height:40px; display:flex; gap:5px; align-items:center }
+  .speaking i { width:6px; height:10px; background:#34c759; border-radius:3px; transition:height .15s }
+  .live .speaking i { animation:bounce 0.9s infinite ease-in-out }
+  .speaking i:nth-child(2){animation-delay:.1s} .speaking i:nth-child(3){animation-delay:.2s} .speaking i:nth-child(4){animation-delay:.3s} .speaking i:nth-child(5){animation-delay:.4s}
+  @keyframes bounce { 0%,100%{height:8px} 50%{height:34px} }
+  .listening .speaking i { background:#0a84ff }
+  .hidden { display:none !important }
+  .err { color:#ff6b6b; text-align:center; margin-top:10px; font-size:14px; max-width:320px }
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="avatar">S</div>
+  <div class="name">Sidekick</div>
+  <div class="number">020 7946 0999</div>
+  <div class="status" id="status">mobile</div>
+  <div class="speaking hidden" id="bars"><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="err" id="err"></div>
+
+  <div class="keypad" id="keypad">
+    <div class="key">1<small>&nbsp;</small></div><div class="key">2<small>ABC</small></div><div class="key">3<small>DEF</small></div>
+    <div class="key">4<small>GHI</small></div><div class="key">5<small>JKL</small></div><div class="key">6<small>MNO</small></div>
+    <div class="key">7<small>PQRS</small></div><div class="key">8<small>TUV</small></div><div class="key">9<small>WXYZ</small></div>
+    <div class="key">*</div><div class="key">0<small>+</small></div><div class="key">#</div>
+  </div>
+  <div class="controls">
+    <button class="call" id="call" aria-label="Call"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+    <button class="end hidden" id="end" aria-label="End call"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+  </div>
+</div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+let conversation = null, timer = null, started = 0;
+
+async function loadClient() {
+  try { return (await import('https://esm.sh/@elevenlabs/client')).Conversation; }
+  catch (e) { return (await import('https://esm.sh/@11labs/client')).Conversation; }
+}
+function post(url, body) {
+  return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body || {})}).catch(()=>{});
+}
+function setStatus(t) { $('status').textContent = t; }
+function tick() {
+  const s = Math.floor((Date.now() - started) / 1000);
+  setStatus(`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`);
+}
+function inCall(on) {
+  $('call').classList.toggle('hidden', on);
+  $('end').classList.toggle('hidden', !on);
+  $('keypad').classList.toggle('hidden', on);
+  $('bars').classList.toggle('hidden', !on);
+}
+
+$('call').onclick = async () => {
+  $('err').textContent = '';
+  const cfg = await (await fetch('/api/config')).json();
+  if (!cfg.agent_id) { $('err').textContent = 'No ElevenLabs agent ID set. Add ELEVENLABS_AGENT_ID to .env and restart the server.'; return; }
+  setStatus('calling…');
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) { $('err').textContent = 'Microphone access is needed for the call.'; setStatus('mobile'); return; }
+  await post('/api/call/start');
+  const Conversation = await loadClient();
+  try {
+    conversation = await Conversation.startSession({
+      agentId: cfg.agent_id,
+      connectionType: 'webrtc',
+      dynamicVariables: { caller_name: cfg.caller_name },
+      onConnect: () => { inCall(true); started = Date.now(); tick(); timer = setInterval(tick, 1000); },
+      onDisconnect: () => endCall(false),
+      onError: (e) => { $('err').textContent = 'Call error: ' + (e && e.message ? e.message : e); },
+      onModeChange: (m) => {
+        const mode = m && (m.mode || m);
+        $('screen').classList.toggle('live', mode === 'speaking');
+        $('screen').classList.toggle('listening', mode === 'listening');
+      },
+      onMessage: (m) => {
+        const source = m.source || m.role;
+        post('/api/transcript', { source, message: m.message });
+      },
+    });
+  } catch (e) {
+    $('err').textContent = 'Could not connect: ' + (e && e.message ? e.message : e);
+    setStatus('mobile');
+  }
+};
+
+async function endCall(hangup = true) {
+  clearInterval(timer);
+  if (hangup && conversation) { try { await conversation.endSession(); } catch (e) {} }
+  conversation = null;
+  inCall(false);
+  $('screen').classList.remove('live', 'listening');
+  setStatus('call ended');
+  setTimeout(() => setStatus('mobile'), 2500);
+}
+$('end').onclick = () => endCall(true);
+</script>
+</body>
+</html>

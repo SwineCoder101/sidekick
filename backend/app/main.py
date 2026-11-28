@@ -1,6 +1,7 @@
 """FastAPI application entry point.
 
-Run with a single Uvicorn worker: background agent work and per-session locks live in-process.
+Run with a single Uvicorn worker: background agent work, per-session locks and the demo's
+current call live in-process.
 """
 
 import logging
@@ -10,14 +11,18 @@ from datetime import datetime
 
 from fastapi import FastAPI, Request
 
-from app import profiles, tools
+from app import clinics as clinic_sites
+from app import demo, profiles, tools, voice_tools
+from app.clinics import ClinicDirectory
 from app.config import Settings, get_settings
 from app.h_agents import HAgentsClient
-from app.models import utcnow
+from app.messaging import Messenger
+from app.models import ClinicCandidate, utcnow
 from app.orchestrator import HClient, Orchestrator
 from app.repo import MemoryRepo, PgRepo, Repo
 from app.seed import clinic_candidates, seed_demo
-from app.services import Services
+from app.services import Services, get_services
+from app.simulated_agents import SimulatedAgents
 from app.state import SessionStateMachine
 
 log = logging.getLogger(__name__)
@@ -28,21 +33,41 @@ def build_services(
     repo: Repo,
     h: HClient | None,
     *,
+    clinics: ClinicDirectory | None = None,
+    candidates: list[ClinicCandidate] | None = None,
+    messenger: Messenger | None = None,
+    agents_simulated: bool = False,
+    research_when_needed: bool = True,
     clock: Callable[[], datetime] = utcnow,
     poll_interval_s: float = 3.0,
 ) -> Services:
+    """Wire the services. research_when_needed=False restores the spec's re-search on every
+    change to a search-relevant answer (implementation spec section 8.3)."""
+    clinics = clinics or ClinicDirectory(clock=clock)
+    messenger = messenger or Messenger(repo, settings)
     machine = SessionStateMachine(repo, booking_hosts=settings.booking_hosts, clock=clock)
     orchestrator = Orchestrator(
         repo,
         machine,
         h,
         settings,
-        clinic_candidates(settings),
+        candidates if candidates is not None else clinic_candidates(settings),
+        notifier=messenger,
+        verify_booking=clinics.verify,
         clock=clock,
         poll_interval_s=poll_interval_s,
     )
+    if research_when_needed:
+        machine.set_research_policy(orchestrator.needs_research)
     return Services(
-        settings=settings, repo=repo, machine=machine, orchestrator=orchestrator, clock=clock
+        settings=settings,
+        repo=repo,
+        machine=machine,
+        orchestrator=orchestrator,
+        clinics=clinics,
+        messenger=messenger,
+        agents_simulated=agents_simulated,
+        clock=clock,
     )
 
 
@@ -61,39 +86,50 @@ def create_app(services: Services | None = None) -> FastAPI:
         if settings.database_url:
             pg = await PgRepo.connect(settings.database_url)
             repo = pg
+            if settings.demo_mode:
+                await seed_demo(repo, settings, consent=True)
         else:
             log.warning("DATABASE_URL is not set: using in-memory storage")
             repo = MemoryRepo()
             if settings.demo_mode:
-                await seed_demo(repo, settings)
+                await seed_demo(repo, settings, consent=True)
 
-        h: HAgentsClient | None = None
-        if settings.hai_api_key:
-            h = HAgentsClient(
-                api_key=settings.hai_api_key,
+        clinics = ClinicDirectory()
+        real_h: HAgentsClient | None = None
+        h: HClient
+        if settings.agents_simulated:
+            log.warning("Using simulated agents (no HAI_API_KEY, or SIMULATE_AGENTS=true)")
+            h = SimulatedAgents(clinics)
+        else:
+            real_h = HAgentsClient(
+                api_key=settings.hai_api_key or "",
                 base_url=settings.hai_base_url,
                 agent=settings.hai_agent,
                 delete_after_min=None if settings.demo_mode else 60,
             )
-        else:
-            log.warning("HAI_API_KEY is not set: agent runs will fail with h_not_configured")
+            h = real_h
 
-        built = build_services(settings, repo, h)
+        built = build_services(
+            settings, repo, h, clinics=clinics, agents_simulated=settings.agents_simulated
+        )
         app.state.services = built
         try:
             yield
         finally:
             await built.orchestrator.shutdown()
-            if h is not None:
-                await h.aclose()
+            if real_h is not None:
+                await real_h.aclose()
             if pg is not None:
                 await pg.close()
 
-    app = FastAPI(title="Sidekick backend", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Sidekick backend", version="0.2.0", lifespan=lifespan)
     if services is not None:
         app.state.services = services
     app.include_router(tools.router)
+    app.include_router(voice_tools.router)
     app.include_router(profiles.router)
+    app.include_router(demo.router)
+    app.include_router(clinic_sites.build_router(lambda request: get_services(request).clinics))
 
     @app.get("/healthz")
     async def healthz(request: Request) -> dict[str, str | bool]:
@@ -103,6 +139,8 @@ def create_app(services: Services | None = None) -> FastAPI:
             "status": "ok",
             "demo_mode": settings.demo_mode,
             "h_agents_configured": bool(settings.hai_api_key),
+            "agents_simulated": built.agents_simulated if built else settings.agents_simulated,
+            "elevenlabs_agent_configured": bool(settings.elevenlabs_agent_id),
             "database_configured": bool(settings.database_url),
         }
 

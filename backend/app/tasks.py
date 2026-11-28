@@ -24,13 +24,17 @@ Clinic: {clinic_name}
 Start page: {clinic_url}
 
 Goal: find the next available standard GP consultation slots between {window_start} and \
-{window_end} ({visit_type} appointments), and the price of that consultation.
+{window_end}, and the price of that consultation. The patient prefers {visit_type} \
+appointments.
 
 Steps:
 1. If a cookie banner appears, choose the option that rejects non-essential cookies.
 2. Find the online booking page for a standard GP appointment.
-3. Open the calendar and read up to three of the earliest available slots in the date range.
-4. Read the consultation price and whether payment is taken online in advance or at the visit.
+3. Open the calendar and read the earliest available slots in the date range, up to five for \
+each appointment type the clinic offers. Some clinics offer both in-person and phone \
+appointments; if so, read both and set each slot's type ("in_person" or "phone").
+4. Read the consultation price and whether payment is taken online in advance or at the visit. \
+If phone appointments have a different price, put that price on each phone slot (price_gbp).
 5. Read the clinic's address and phone number from the site.
 
 Rules:
@@ -41,6 +45,8 @@ stop and say so in notes.
 - If there are no slots in the range, return an empty slots list.
 - Times are UK local time. Return them as ISO 8601 with the UK offset.
 - Set booking_url to the address of the page where a slot is chosen.
+- If the clinic says when a phone appointment is not suitable, copy its words into notes. Do \
+not add advice of your own.
 """
 
 BOOKING_TEMPLATE = """\
@@ -60,8 +66,9 @@ Patient details to enter:
 
 Steps:
 1. If a cookie banner appears, choose the option that rejects non-essential cookies.
-2. Select the appointment at exactly the date and time above. If it is no longer available, \
-stop and return outcome "slot_gone". Do not pick a different time.
+2. Choose the appointment type above (in person or phone) if the site asks, then select the \
+appointment at exactly the date and time above. If it is no longer available, stop and return \
+outcome "slot_gone". Do not pick a different time or type.
 3. Fill in the patient details exactly as given.
 4. Submit the booking.
 5. Read the confirmation page and return the booking reference and the confirmed date and time.
@@ -69,8 +76,10 @@ stop and return outcome "slot_gone". Do not pick a different time.
 Rules:
 - Never enter payment or card details. If a payment page appears, stop and return outcome \
 "needs_payment".
-- Do not create an account beyond what the booking form itself requires. Do not tick marketing \
-consent boxes.
+- Do not create an account beyond what the booking form itself requires.
+- Tick boxes the form requires before it will book, such as agreeing to the clinic's terms or \
+cancellation policy, or consenting to the clinic storing details for this appointment. Never \
+tick marketing or newsletter boxes.
 - If the form shows an error you cannot fix with the details given, return outcome "form_error" \
 with the error text in detail.
 - Only report outcome "booked" if you can see a confirmation page with a reference.
@@ -124,7 +133,7 @@ def build_booking_task(
         visit_type=VISIT_TYPE_WORDS.get(visit_type, visit_type),
         first_name=first_name,
         last_name=last_name,
-        date_of_birth=f"{date_of_birth.day} {date_of_birth:%B %Y} ({date_of_birth.isoformat()})",
+        date_of_birth=f"{date_of_birth:%d/%m/%Y} ({date_of_birth.day} {date_of_birth:%B %Y})",
         phone=phone,
         email=email,
         reason=reason,
