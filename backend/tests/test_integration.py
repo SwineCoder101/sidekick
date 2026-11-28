@@ -17,6 +17,7 @@ from app.seed import clinic_candidates
 from app.simulated_agents import SimulatedAgents
 from tests.fakes import (
     BOOKED,
+    F2F_ANSWERS,
     HEADERS,
     NOW,
     Clock,
@@ -218,8 +219,15 @@ async def demo() -> AsyncIterator[Demo]:
         yield value
 
 
-async def to_options(demo: Demo, **request: object) -> list[dict[str, object]]:
+async def start_call(demo: Demo) -> None:
+    """A new browser call, screened by the decision tree as face to face."""
     await demo.api("/api/call/start")
+    decided = await demo.tool("triage", caller_words=PROBLEM, **F2F_ANSWERS)
+    assert decided["outcome"] == "face_to_face", decided
+
+
+async def to_options(demo: Demo, **request: object) -> list[dict[str, object]]:
+    await start_call(demo)
     started = await demo.tool("start_search", problem=PROBLEM)
     assert started["status"] == "searching" and started["clinics_being_checked"] == 3
     if request:
@@ -280,7 +288,7 @@ async def test_full_browser_call_books_and_verifies(demo: Demo) -> None:
     assert state["booking"]["reference"] == reference
     assert [m["who"] for m in state["transcript"]] == ["user", "user"]
     assert len(state["emails"]) == 2  # Margaret and Sarah, logged without a Resend key
-    assert {e["status"] for e in state["emails"]} == {"logged only"}
+    assert {e["status"] for e in state["emails"]} == {"in demo mailbox"}
     assert len(state["agents"]) == 4  # three searches and one booking
     assert state["mode"] == "fake"
 
@@ -321,7 +329,7 @@ async def test_failure_switch_then_next_option(demo: Demo) -> None:
 
 
 async def test_spoken_emergency_stops_everything(demo: Demo) -> None:
-    await demo.api("/api/call/start")
+    await start_call(demo)
     await demo.tool("start_search", problem=PROBLEM)
     await demo.say("Oh, I've got a terrible chest pain")
     await demo.drain()
@@ -467,7 +475,7 @@ async def test_reference_not_in_clinic_records_is_not_a_booking() -> None:
 
 
 async def test_answers_inside_the_searched_window_do_not_research(demo: Demo) -> None:
-    await demo.api("/api/call/start")
+    await start_call(demo)
     await demo.tool("start_search", problem=PROBLEM)
     saved = await demo.tool(
         "update_request",
@@ -485,7 +493,7 @@ async def test_answers_inside_the_searched_window_do_not_research(demo: Demo) ->
 
 async def test_window_outside_the_search_researches() -> None:
     async for demo in make_demo():
-        await demo.api("/api/call/start")
+        await start_call(demo)
         await demo.tool("start_search", problem=PROBLEM)
         sid = demo.hx.services.current_session_id
         assert sid is not None
@@ -626,7 +634,7 @@ async def test_row3_no_preference_offers_both_types(demo: Demo) -> None:
 
 async def test_row4_preferred_type_unavailable_offers_the_other_type() -> None:
     async for demo in make_demo(only=["oldstreet"]):  # in person only
-        await demo.api("/api/call/start")
+        await start_call(demo)
         await demo.tool("start_search", problem=PROBLEM)
         await demo.tool("update_request", visit_type="phone")
         await demo.drain()
@@ -638,7 +646,7 @@ async def test_row4_preferred_type_unavailable_offers_the_other_type() -> None:
 
 
 async def test_row5_clinic_note_is_read_word_for_word(demo: Demo) -> None:
-    await demo.api("/api/call/start")
+    await start_call(demo)
     await demo.tool("start_search", problem=PROBLEM)
     await demo.tool("update_request", visit_type="phone")
     await demo.drain()
@@ -647,3 +655,186 @@ async def test_row5_clinic_note_is_read_word_for_word(demo: Demo) -> None:
     assert harbour and harbour[0]["clinic_note"] == CLINICS["harbour"].phone_note
     assert "clinic_note" in str(result["instruction"])
     assert "add nothing of your own" in str(result["instruction"])
+
+
+# ---------------------------------------------------------------------------
+# POST /tools/triage: the call decision tree through the voice tool
+# ---------------------------------------------------------------------------
+
+
+async def triage_call(demo: Demo, words: str, **given: str) -> dict[str, object]:
+    await demo.api("/api/call/start")
+    return await demo.tool("triage", caller_words=words, **given)
+
+
+async def test_triage_needs_the_secret(demo: Demo) -> None:
+    response = await demo.client.post("/tools/triage", json={"caller_words": "hello"})
+    assert response.status_code == 401
+    wrong = await demo.client.post(
+        "/tools/triage", json={"caller_words": "hello"}, headers={"X-Sidekick-Secret": "nope"}
+    )
+    assert wrong.status_code == 401
+
+
+async def test_triage_face_to_face_hands_over_to_search(demo: Demo) -> None:
+    result = await triage_call(demo, PROBLEM, **F2F_ANSWERS)
+    assert result["status"] == "decided"
+    assert result["outcome"] == "face_to_face" and result["matched_rule"] == "q4:yes"
+    assert result["say"] == "A GP should see you in person. I can look for an appointment for you."
+    assert "start_search" in str(result["instruction"])
+    started = await demo.tool("start_search", problem=PROBLEM)
+    assert started["status"] == "searching"
+    await demo.drain()
+    state = await demo.api("/api/state")
+    assert state["triage"] == {
+        "outcome": "face_to_face",
+        "matched_rule": "q4:yes",
+        "reason": "A GP needs to see her in person.",
+        "needs_taxi": False,
+    }
+
+
+@pytest.mark.parametrize(
+    ("words", "given", "outcome", "say_has"),
+    [
+        (
+            "I think my wrist might be broken",
+            {"life_threatening": "no"},
+            "urgent_same_day",
+            "NHS 111",
+        ),
+        (
+            "I have a sore throat",
+            {**F2F_ANSWERS, "pharmacy_condition": "yes"},
+            "pharmacy",
+            "pharmacist",
+        ),
+        (
+            "I need a repeat prescription",
+            {**F2F_ANSWERS, "needs_in_person": "no"},
+            "telephone_appointment",
+            "telephone appointment",
+        ),
+        (
+            "I feel a bit strange",
+            {"life_threatening": "unsure"},
+            "urgent_gp_callback",
+            "urgent call back",
+        ),
+    ],
+)
+async def test_triage_other_outcomes_say_where_to_go_and_start_nothing(
+    demo: Demo, words: str, given: dict[str, str], outcome: str, say_has: str
+) -> None:
+    result = await triage_call(demo, words, **given)
+    assert result["outcome"] == outcome, result
+    assert say_has in str(result["say"])
+    assert "Do not search or book" in str(result["instruction"])
+    await demo.drain()
+    sid = demo.hx.services.current_session_id
+    assert sid is not None
+    assert await demo.hx.repo.list_runs(sid) == []  # no H agents started
+
+    refused = await demo.tool("start_search", problem=words)
+    assert refused["status"] == "not_face_to_face"
+    await demo.drain()
+    assert await demo.hx.repo.list_runs(sid) == []
+
+    events = await demo.hx.repo.list_events(sid)
+    wrap = [e for e in events if e.kind == EventKind.wrap_up]
+    assert len(wrap) == 1
+    assert wrap[0].payload["outcome"] == outcome
+    assert wrap[0].payload["reason"]
+    assert "chest pain" in wrap[0].payload["red_flags_checked"]
+    state = await demo.api("/api/state")
+    assert state["triage"]["outcome"] == outcome
+    # Next-steps email to Margaret, and to Sarah because consent is recorded.
+    assert sorted(e["to"] for e in state["emails"]) == ["margaret@example.com", "sarah@example.com"]
+
+
+async def test_triage_emergency_uses_the_existing_emergency_path(demo: Demo) -> None:
+    result = await triage_call(demo, "My husband has collapsed", life_threatening="no")
+    assert result["outcome"] == "emergency_999"
+    assert "999" in str(result["say"]) and "999" in str(result["instruction"])
+    await demo.drain()
+    assert await demo.session_state() == S.emergency
+    state = await demo.api("/api/state")
+    assert state["alerts"]  # the existing emergency alert
+    assert [e["to"] for e in state["emails"]] == ["sarah@example.com"]
+    events = await demo.hx.repo.list_events(demo.hx.services.current_session_id)  # type: ignore[arg-type]
+    assert [e.payload["outcome"] for e in events if e.kind == EventKind.wrap_up] == [
+        "emergency_999"
+    ]
+
+
+async def test_red_flag_later_in_the_call_still_goes_to_999(demo: Demo) -> None:
+    await to_options(demo)
+    await demo.say("Oh dear, my arm has gone weak")
+    await demo.drain()
+    assert await demo.session_state() == S.emergency
+    # And through the tool, after the screening is done:
+    async for other in make_demo():
+        await start_call(other)
+        await other.tool("start_search", problem=PROBLEM)
+        result = await other.tool("triage", caller_words="I am having a seizure")
+        assert result["status"] == "emergency"
+        await other.drain()
+        assert await other.session_state() == S.emergency
+
+
+async def test_unknown_answers_escalate(demo: Demo) -> None:
+    result = await triage_call(demo, PROBLEM, life_threatening="banana")
+    assert result["outcome"] == "urgent_gp_callback"
+
+
+async def test_taxi_question_after_booking_is_recorded_not_booked(demo: Demo) -> None:
+    await to_options(demo)
+    prepared = await demo.tool("prepare_booking", option_number=1)
+    await demo.tool("book", confirmation_id=prepared["confirmation_id"], caller_said="yes")
+    await demo.drain()
+    booked = await demo.tool("check_booking")
+    assert "can_travel_alone" in str(booked["instruction"])
+
+    saved = await demo.tool("triage", can_travel_alone="no")
+    assert saved["status"] == "travel_saved" and saved["needs_taxi"] is True
+    assert "taxi" in str(saved["say"])
+    state = await demo.api("/api/state")
+    assert state["triage"]["needs_taxi"] is True
+    assert len(state["agents"]) == 4  # nothing new was started for the taxi
+    events = await demo.hx.repo.list_events(demo.hx.services.current_session_id)  # type: ignore[arg-type]
+    wrap = [e for e in events if e.kind == EventKind.wrap_up]
+    assert len(wrap) == 1 and wrap[0].payload["outcome"] == "face_to_face"
+    assert wrap[0].payload["reference"]
+
+
+async def test_triage_takes_an_explicit_session_id(demo: Demo) -> None:
+    session = await demo.hx.services.machine.begin(caller_number="07700 900123", demo=True)
+    result = await demo.tool(
+        "triage", session_id=str(session.id), caller_words=PROBLEM, **F2F_ANSWERS
+    )
+    assert result["outcome"] == "face_to_face"
+    stored = await demo.hx.repo.get_session(session.id)
+    assert stored is not None and stored.triage_outcome == "face_to_face"
+
+
+async def test_demo_mailbox_receives_every_email(demo: Demo) -> None:
+    await to_options(demo)
+    prepared = await demo.tool("prepare_booking", option_number=1)
+    await demo.tool("book", confirmation_id=prepared["confirmation_id"], caller_said="yes")
+    await demo.drain()
+    page = await demo.client.get("/mail")
+    assert page.status_code == 200 and "mailbox" in page.text.lower()
+    mail = (await demo.client.get("/api/mail")).json()["emails"]
+    by_to = {m["to"]: m for m in mail}
+    assert set(by_to) == {"margaret@example.com", "sarah@example.com"}
+    assert all(m["status"] == "in demo mailbox" for m in mail)
+    assert PROBLEM in by_to["margaret@example.com"]["text"]
+    assert PROBLEM not in by_to["sarah@example.com"]["text"]
+    await demo.api("/api/reset")
+    assert (await demo.client.get("/api/mail")).json()["emails"] == []
+
+
+async def test_demo_mailbox_is_hidden_outside_demo_mode() -> None:
+    async for demo in make_demo(demo_mode=False):
+        assert (await demo.client.get("/mail")).status_code == 404
+        assert (await demo.client.get("/api/mail")).status_code == 404

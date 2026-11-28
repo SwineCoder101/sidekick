@@ -15,6 +15,7 @@ from app.orchestrator import HClient, OnChange
 from app.repo import MemoryRepo, Repo
 from app.services import Services
 from app.state import UK
+from app.triage import TriageDecision, TriageOutcome
 
 SECRET = "test-secret"
 MOCK = "https://mock.example"
@@ -80,6 +81,7 @@ class FakeRun:
     idempotency_key: str
     group_id: str
     max_time_s: int
+    agent: str | None = None
     release: asyncio.Event = field(default_factory=asyncio.Event)
     cancelled: bool = False
 
@@ -114,6 +116,7 @@ class FakeH:
         group_id: str,
         idempotency_key: str,
         start_url: str | None = None,
+        agent: str | None = None,
     ) -> HSession:
         kind = "book_slot" if answer_schema.get("title") == "BookingResult" else "get_availability"
         run = FakeRun(
@@ -124,6 +127,7 @@ class FakeH:
             idempotency_key=idempotency_key,
             group_id=group_id,
             max_time_s=max_time_s,
+            agent=agent,
         )
         self.runs.append(run)
         if self.auto:
@@ -173,6 +177,17 @@ class FakeH:
     def release_all(self) -> None:
         for run in self.runs:
             run.release.set()
+
+
+FACE_TO_FACE = TriageDecision(TriageOutcome.face_to_face, "q4:yes", "Test: a GP needs to see her.")
+
+#: Screening answers that lead to FACE_TO_FACE for a knee problem.
+F2F_ANSWERS = {
+    "life_threatening": "no",
+    "needs_care_today": "no",
+    "pharmacy_condition": "no",
+    "needs_in_person": "yes",
+}
 
 
 def make_settings(**overrides: object) -> Settings:

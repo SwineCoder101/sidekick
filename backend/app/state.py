@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.repo import Repo
 from app.safety import find_emergency, is_booking_host_allowed
+from app.triage import TriageDecision, TriageOutcome
 
 UK = ZoneInfo("Europe/London")
 S = SessionState
@@ -62,6 +63,7 @@ class GuardReason(StrEnum):
     prepay_not_supported = "prepay_not_supported"
     not_booked = "not_booked"
     booking_succeeded = "booking_succeeded"
+    not_face_to_face = "not_face_to_face"
 
 
 class GuardError(Exception):
@@ -166,6 +168,15 @@ class SessionStateMachine:
         }
         await self._repo.add_event(session.id, EventKind.state_changed, payload)
         return saved
+
+    @staticmethod
+    def _require_face_to_face(session: CallSession) -> None:
+        """Searching and booking exist only for the decision tree's FACE_TO_FACE outcome."""
+        if session.triage_outcome != TriageOutcome.face_to_face:
+            raise GuardError(
+                GuardReason.not_face_to_face,
+                f"triage outcome is {session.triage_outcome or 'not decided'}",
+            )
 
     async def _is_registered(self, session: CallSession) -> bool:
         return await self._registration(session) == "true"
@@ -300,6 +311,53 @@ class SessionStateMachine:
             await self._repo.add_event(session.id, EventKind.consent_recorded, {})
             return profile
 
+    # ------------------------------------------------------------------ decision tree
+
+    async def record_triage(self, session_id: UUID, decision: TriageDecision) -> CallSession:
+        """Store the decision tree's result, before any search (greeting or readback).
+
+        Changes no state: an EMERGENCY_999 outcome then goes through the existing emergency
+        path, and a FACE_TO_FACE outcome lets the search start. A face-to-face appointment means
+        in person, so the visit type is set to in person.
+        """
+        async with self._locked(session_id) as session:
+            self._require(session, S.greeting, S.readback)
+            session.triage_outcome = decision.outcome.value
+            session.triage_rule = decision.matched_rule
+            session.triage_reason = decision.reason
+            session.triaged_at = self._clock()
+            session.needs_taxi = decision.needs_taxi
+            if decision.outcome == TriageOutcome.face_to_face:
+                session.visit_type = "in_person"
+            saved = await self._repo.update_session(session)
+            await self._repo.add_event(
+                session.id,
+                EventKind.triage_decided,
+                {
+                    "outcome": decision.outcome.value,
+                    "matched_rule": decision.matched_rule,
+                    "reason": decision.reason,
+                    "needs_taxi": decision.needs_taxi,
+                },
+            )
+            return saved
+
+    async def record_travel(self, session_id: UUID, *, needs_taxi: bool) -> CallSession:
+        """Question 5, asked after a face-to-face booking: can she get there alone?
+
+        Only records the answer. Nothing is booked. Allowed after the booking is done.
+        """
+        async with self._locked(session_id) as session:
+            self._require_face_to_face(session)
+            if session.state in (S.cancelled, S.emergency, S.failed):
+                raise GuardError(GuardReason.wrong_state, f"{session.state} is terminal")
+            session.needs_taxi = needs_taxi
+            saved = await self._repo.update_session(session)
+            await self._repo.add_event(
+                session.id, EventKind.travel_recorded, {"needs_taxi": needs_taxi}
+            )
+            return saved
+
     # ------------------------------------------------------------------ search
 
     async def note_request(self, session_id: UUID, problem: str) -> CallSession:
@@ -320,6 +378,7 @@ class SessionStateMachine:
             self._require(session, S.readback)
             if not await self._is_registered(session):
                 raise GuardError(GuardReason.not_registered)
+            self._require_face_to_face(session)
             session.readback_accepted_at = self._clock()
             return await self._move(session, "accept_plan", S.searching)
 
@@ -341,6 +400,7 @@ class SessionStateMachine:
                     raise GuardError(GuardReason.emergency, phrase)
             if not await self._is_registered(session):
                 raise GuardError(GuardReason.not_registered)
+            self._require_face_to_face(session)
             if text is not None:
                 session.problem = text
                 session = await self._move(session, "note_request", S.readback)
@@ -498,6 +558,7 @@ class SessionStateMachine:
         """confirming -> booking when the read-back details match the chosen option."""
         async with self._locked(session_id) as session:
             self._require(session, S.confirming)
+            self._require_face_to_face(session)
             if option_id != session.chosen_option_id:
                 raise GuardError(GuardReason.details_mismatch, "not the chosen option")
             option = self._check_option(session, await self._repo.get_option(option_id))
@@ -515,6 +576,7 @@ class SessionStateMachine:
         """choose then confirm, atomically. On any failure the session stays at presenting."""
         async with self._locked(session_id) as session:
             self._require(session, S.presenting)
+            self._require_face_to_face(session)
             option = self._check_option(session, await self._repo.get_option(option_id))
             slot = self._check_confirm(option, slot_start, price_spoken)
             session.chosen_option_id = option.id

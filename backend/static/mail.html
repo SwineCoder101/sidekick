@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidekick mailbox</title>
+<style>
+  :root { --bg:#0e1116; --panel:#171b22; --line:#262c36; --text:#e8ecf1; --muted:#8b95a3; --accent:#2ec4b6 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:Inter, -apple-system, 'Segoe UI', sans-serif; font-size:15px }
+  header { padding:14px 22px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline }
+  header h1 { margin:0; font-size:20px } header h1 span { color:var(--accent) } header p { margin:0; color:var(--muted); font-size:13px }
+  main { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; padding:14px }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; min-width:0 }
+  h2 { margin:0 0 10px; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted) }
+  details { border-top:1px solid var(--line); padding:8px 0 }
+  summary { cursor:pointer; line-height:1.4 } summary b { display:block }
+  .meta { color:var(--muted); font-size:12px }
+  pre { white-space:pre-wrap; font:14px/1.5 inherit; margin:8px 0 0; color:#cfd6df }
+  .empty { color:var(--muted); font-style:italic }
+</style>
+</head>
+<body>
+<header><h1>Side<span>kick</span> mailbox</h1><p>Every email Sidekick sends lands here. Demo only.</p></header>
+<main id="boxes"><p class="empty" style="padding:0 8px">No emails yet.</p></main>
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let last = '';
+async function poll() {
+  try {
+    const data = await (await fetch('/api/mail')).json();
+    const key = JSON.stringify(data.emails);
+    if (key !== last) {
+      last = key;
+      const byTo = new Map();
+      for (const m of data.emails) { if (!byTo.has(m.to)) byTo.set(m.to, []); byTo.get(m.to).push(m); }
+      document.getElementById('boxes').innerHTML = byTo.size ? [...byTo.entries()].map(([to, items]) =>
+        `<section><h2>${esc(to)}</h2>${items.map((m, i) => `<details ${i === 0 ? 'open' : ''}><summary><b>${esc(m.subject)}</b><span class="meta">${esc(m.at)} · ${esc(m.status)}</span></summary><pre>${esc(m.text)}</pre></details>`).join('')}</section>`
+      ).join('') : '<p class="empty" style="padding:0 8px">No emails yet.</p>';
+    }
+  } catch (e) {}
+  setTimeout(poll, 2000);
+}
+poll();
+</script>
+</body>
+</html>

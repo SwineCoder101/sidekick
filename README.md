@@ -38,17 +38,19 @@ It asks its questions in order of risk, and every path ends in the same wrap-up.
 | --- | --- | --- |
 | Detect language, switch to it | Voice agent | Not built. English only. |
 | Identify caller and get consent | Voice agent asks, backend records | Partly. Demo profile and consent record exist. No NHS number check. |
-| Life-threatening symptoms? Call 999 | Voice agent flags, backend re-checks | Built. Emergency phrases stop the call flow and alert the trusted contact. |
-| Needs care today, but not 999? A&E, urgent care or NHS 111 | Backend rule, H agent to find the nearest open site | Not built |
-| Pharmacy First condition? Refer to a pharmacy | Backend rule, H agent to find a pharmacy | Not built |
-| Does a GP need to see them? If not, telephone appointment | Backend rule, H agent to book | Not built |
-| Book face-to-face slot | Backend, H agents | Built against three mock clinics |
+| Screening questions, asked in order | Voice agent asks, backend decides (`POST /tools/triage`, `backend/app/triage.py`) | Built. The agent passes her words and yes/no/unsure answers; it never picks a branch. |
+| Life-threatening symptoms? Call 999 | Backend rule, existing emergency path | Built. Red flags in her words, or a yes, go to 999 and alert the trusted contact. Re-checked on every transcript line, note and tool call for the whole call. |
+| Needs care today, but not 999? A&E, urgent care or NHS 111 | Backend rule; H agent to find the nearest open site later | Rule built: says where to go and emails a note. H hook `find_urgent_care` not attached. |
+| Pharmacy First condition? Refer to a pharmacy | Backend rule; H agent to find a pharmacy later | Rule built, with illustrative age limits. H hook `find_pharmacy` not attached. |
+| Does a GP need to see them? If not, telephone appointment | Backend rule; H agent to book later | Rule built: says to ring the practice. H hook `book_telephone_appointment` not attached. |
+| When unsure, escalate: urgent GP callback | Backend rule | Built. Any unsure or unanswered question, or no clear fit, ends here. H hook `request_gp_callback` not attached. |
+| Book face-to-face slot | Backend, H agents | Built against three mock clinics. Only reachable when the outcome is face to face. |
 | Tell patient the time and confirm | Voice agent reads back, backend guards | Built |
-| Can they get there alone? If not, book a taxi | Backend, H agent | Not built |
+| Can they get there alone? If not, book a taxi | Voice agent asks after booking, backend records | Recorded as `needs_taxi` and shown on the dashboard. No taxi is booked. |
 | Send directions and a reminder | Backend | Not built |
-| Wrap-up: confirm to patient | Backend | Email built. SMS not built. |
-| Wrap-up: update next of kin | Backend | Email to the trusted contact built. Push notification not built. |
-| Wrap-up: summary to GP record | Backend | Not built |
+| Wrap-up: confirm to patient | Backend | Built: one `wrap_up` event per call, plus the booking confirmation or a "next steps" email that fits the outcome. No SMS. |
+| Wrap-up: update next of kin | Backend | Built: email to the trusted contact, only with recorded consent and without health detail. No push notification. |
+| Wrap-up: summary to GP record | Backend | A GP summary is written into the `wrap_up` event. No GP record integration. |
 
 The tree's triage branches (999, same day, pharmacy, telephone, face to face) are clinical decisions. As the tree itself states, its thresholds are illustrative and need review by a GP and a clinical safety officer under DCB0129 and DCB0160 before real use. In this repository they are demonstration logic only.
 
@@ -58,14 +60,15 @@ The tree's triage branches (999, same day, pharmacy, telephone, face to face) ar
 | --- | --- | --- |
 | Backend | `backend/app/`, one Render web service | FastAPI, single worker. Background agent work and the demo call live in the process. |
 | Voice tools | `backend/app/voice_tools.py`, `tools.py` | Called by ElevenLabs with the `X-Sidekick-Secret` header |
-| State machine and guards | `backend/app/state.py` | The decision tree in code |
+| Decision tree | `backend/app/triage.py`, `triage_actions.py`, `wrapup.py` | The tree's rules (illustrative, pure), per-outcome hooks for later H tasks, and the wrap-up |
+| State machine and guards | `backend/app/state.py` | Call states; searching and booking only after a face-to-face outcome |
 | Emergency check | `backend/app/safety.py` | Runs on tool input and on the live transcript |
 | Agent orchestration | `backend/app/orchestrator.py`, `h_agents.py`, `tasks.py` | Starts, watches and cancels H sessions |
 | Simulated agents | `backend/app/simulated_agents.py` | Rehearsal without an H key. Works on the mock clinics only. |
 | Phone page | `/phone` | Browser page that connects to the ElevenLabs agent over WebRTC |
 | Dashboard | `/dashboard` | Big-screen view of the call, polled once a second |
 | Mock clinics | `/clinics/<slug>`, `backend/app/clinics.py` | Three invented clinics. The server holds slots and booking references. |
-| Email | `backend/app/messaging.py` | Resend. Logged only when no key is set. |
+| Email | `backend/app/messaging.py`, `/mail` | Every email lands in the demo mailbox at `/mail`. Also sent through Resend when a key is set. |
 | Voice agent setup | `voice/ELEVENLABS_SETUP.md` | Prompt, first message and tool definitions |
 | Earlier prototype | `sidekick_dark_prototype/` | The single-file version the backend was ported from |
 

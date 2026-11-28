@@ -111,6 +111,7 @@ async def index(services: ServicesDep) -> str:
         f"<h1>Sidekick</h1><p>Mode: <b>{mode}</b> · ElevenLabs agent: <b>{agent}</b><br>"
         f"Public URL: <code>{services.settings.base_url}</code></p>"
         '<ul><li><a href="/phone">Phone screen</a></li><li><a href="/dashboard">Dashboard</a></li>'
+        '<li><a href="/mail">Demo mailbox</a></li>'
         f"{clinics}</ul></body></html>"
     )
 
@@ -173,6 +174,35 @@ async def transcript(request: Request, services: ServicesDep) -> Body:
 
 
 # ---------------------------------------------------------------------------
+# Demo mailbox: every email Sidekick sends, for the audience and for testing
+# ---------------------------------------------------------------------------
+
+
+@router.get("/mail", include_in_schema=False)
+async def mail_page(services: ServicesDep) -> FileResponse:
+    _require_demo(services)
+    return FileResponse(STATIC / "mail.html")
+
+
+@router.get("/api/mail")
+async def mail(services: ServicesDep) -> Body:
+    _require_demo(services)
+    return {
+        "emails": [
+            {
+                "to": m.to,
+                "subject": m.subject,
+                "text": m.text,
+                "status": m.status,
+                "purpose": m.purpose,
+                "at": m.at.strftime("%H:%M:%S"),
+            }
+            for m in reversed(services.messenger.mailbox.items)
+        ]
+    }
+
+
+# ---------------------------------------------------------------------------
 # Rehearsal controls
 # ---------------------------------------------------------------------------
 
@@ -185,6 +215,7 @@ async def reset(services: ServicesDep) -> Body:
         await stop_session(services, session.id)
     services.current_session_id = None
     services.clinics.reset()
+    services.messenger.mailbox.clear()
     return {"ok": True}
 
 
@@ -292,6 +323,12 @@ def _event_text(event: Event) -> str | None:
             return f"EMERGENCY: {p.get('phrase')}"
         case EventKind.consent_recorded:
             return "Consent recorded"
+        case EventKind.triage_decided:
+            return f"Decision tree: {p.get('outcome')} ({p.get('matched_rule')})"
+        case EventKind.travel_recorded:
+            return "Needs help getting there (taxi)" if p.get("needs_taxi") else "Can travel alone"
+        case EventKind.wrap_up:
+            return f"Wrap-up written: {p.get('outcome')}"
         case _:
             return None
 
@@ -321,6 +358,7 @@ async def state(services: ServicesDep) -> Body:
             "emails": [],
             "events": [{"t": "", "text": n} for n in services.clinics.notices[-20:]],
             "state": None,
+            "triage": None,
         }
 
     events = await services.repo.list_events(session.id)
@@ -398,6 +436,14 @@ async def state(services: ServicesDep) -> Body:
     return base | {
         "call_id": str(session.id),
         "state": session.state.value,
+        "triage": {
+            "outcome": session.triage_outcome,
+            "matched_rule": session.triage_rule,
+            "reason": session.triage_reason,
+            "needs_taxi": session.needs_taxi,
+        }
+        if session.triage_outcome
+        else None,
         "transcript": [
             {"who": e.payload.get("role"), "text": e.payload.get("text"), "t": _t(e.created_at)}
             for e in events

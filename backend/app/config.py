@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     hai_api_key: str | None = None
     hai_base_url: str = "https://agp.eu.hcompany.ai/api/v2"
     hai_agent: str = "h/web-surfer-flash"
+    # Custom agents built on the H platform, by catalog name (optionally "name:revision").
+    # Empty: use HAI_AGENT for that task.
+    hai_availability_agent: str | None = None
+    hai_booking_agent: str | None = None
     hai_max_concurrent: int = 3
     search_max_time_s: int = 120
     booking_max_time_s: int = 180
@@ -67,6 +71,14 @@ class Settings(BaseSettings):
     @property
     def mock_clinic_host(self) -> str | None:
         return urlparse(self.clinics_url).hostname
+
+    def agent_for(self, task: str) -> str:
+        """The H agent that runs a Sidekick task: get_availability or book_slot."""
+        if task == "get_availability" and self.hai_availability_agent:
+            return self.hai_availability_agent
+        if task == "book_slot" and self.hai_booking_agent:
+            return self.hai_booking_agent
+        return self.hai_agent
 
     @property
     def agents_simulated(self) -> bool:

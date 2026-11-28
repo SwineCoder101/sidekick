@@ -90,6 +90,7 @@ class HClient(Protocol):
         group_id: str,
         idempotency_key: str,
         start_url: str | None = None,
+        agent: str | None = None,
     ) -> HSession: ...
 
     async def wait_for_terminal(
@@ -544,6 +545,12 @@ class Orchestrator:
         session = await self._repo.get_session(session_id)
         if session is None or session.state != SessionState.booking:
             return
+        if session.triage_outcome != "face_to_face":
+            # Defence in depth: the state machine already refuses to confirm otherwise.
+            log.error(
+                "refusing to book for %s: triage outcome %s", session_id, session.triage_outcome
+            )
+            return
         # Free concurrency slots held by availability runs before booking.
         await self._cancel_runs(
             session_id, lambda r: r.task == "get_availability", reason="booking_started"
@@ -720,6 +727,7 @@ class Orchestrator:
                 max_steps=max_steps,
                 group_id=str(run.session_id),
                 idempotency_key=idempotency_key,
+                agent=self._settings.agent_for(run.task),
             )
         except (HAgentsError, httpx.HTTPError) as exc:
             log.warning("could not create H session: %s", exc)
@@ -743,6 +751,7 @@ class Orchestrator:
             {
                 "run_id": str(run.id),
                 "task": run.task,
+                "agent": self._settings.agent_for(run.task),
                 "target_url": run.target_url,
                 "agent_view_url": run.agent_view_url,
             },

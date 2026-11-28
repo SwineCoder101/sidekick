@@ -20,6 +20,10 @@ class HAgentsError(RuntimeError):
     """The H Agents API returned an error."""
 
 
+class HAgentsStartUrlRejected(HAgentsError):
+    """H refused the start_url override for this agent."""
+
+
 def _parse_session(payload: dict[str, Any]) -> HSession:
     raw_status = payload.get("status")
     if isinstance(raw_status, dict):
@@ -69,12 +73,21 @@ class HAgentsClient:
         group_id: str,
         idempotency_key: str,
         start_url: str | None = None,
+        agent: str | None = None,
     ) -> HSession:
+        """Start a session. `agent` names a catalog agent for this session, such as a custom
+        agent "sidekick-booker" or a pinned revision "sidekick-booker:3"; default: the client's.
+
+        Overrides replace the agent's own values at their paths, so Sidekick's answer schema
+        applies to custom agents too. If H rejects the start_url override (422, for an agent
+        without a web environment of that shape), the session is created once more without it;
+        the URL is in the task text as well.
+        """
         overrides: dict[str, Any] = {"agent.answer_format": answer_schema}
         if start_url:
             overrides["agent.environments[kind=web].start_url"] = start_url
         body: dict[str, Any] = {
-            "agent": self._agent,
+            "agent": agent or self._agent,
             "messages": task,
             "timezone": "Europe/London",
             "max_steps": max_steps,
@@ -87,7 +100,12 @@ class HAgentsClient:
             body["delete_after_min"] = self._delete_after_min
         headers = {**self._headers, "Idempotency-Key": idempotency_key}
 
-        response = await self._post_with_retry("/sessions", body, headers)
+        try:
+            response = await self._post_with_retry("/sessions", body, headers)
+        except HAgentsStartUrlRejected:
+            del overrides["agent.environments[kind=web].start_url"]
+            headers["Idempotency-Key"] = f"{idempotency_key}:no-start-url"
+            response = await self._post_with_retry("/sessions", body, headers)
         return _parse_session(response.json())
 
     async def _post_with_retry(
@@ -99,6 +117,14 @@ class HAgentsClient:
             if last.status_code < 500:
                 break
         assert last is not None
+        overrides = body.get("overrides")
+        if (
+            last.status_code == 422
+            and isinstance(overrides, dict)
+            and "agent.environments[kind=web].start_url" in overrides
+            and "start_url" in last.text
+        ):
+            raise HAgentsStartUrlRejected(last.text[:300])
         if last.status_code >= 400:
             raise HAgentsError(f"POST {path} failed: {last.status_code} {last.text[:300]}")
         return last
@@ -112,6 +138,20 @@ class HAgentsClient:
                 f"GET session {session_id} failed: {response.status_code} {response.text[:300]}"
             )
         return _parse_session(response.json())
+
+    async def list_agents(self, *, reserved: bool = False) -> list[dict[str, Any]]:
+        """Catalog agents. reserved=False lists the organisation's own (custom) agents,
+        reserved=True only the h/ presets. GET /agents, documented at
+        https://hub.hcompany.ai/agents-api/agents/list.md"""
+        response = await self._http.get(
+            f"{self._base_url}/agents",
+            headers=self._headers,
+            params={"reserved": str(reserved).lower(), "size": 100, "include": "revision"},
+        )
+        if response.status_code >= 400:
+            raise HAgentsError(f"GET /agents failed: {response.status_code} {response.text[:300]}")
+        items = response.json().get("items", [])
+        return [item for item in items if isinstance(item, dict)]
 
     async def cancel(self, session_id: str) -> None:
         """Cancel a session. Finished or unknown sessions are treated as already cancelled."""

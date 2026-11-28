@@ -78,6 +78,17 @@ Docs index: <https://hub.hcompany.ai/llms.txt>. Introduction: <https://hub.hcomp
 
 **Session object fields used:** `id`, `status` (object with `status`, `error`, `error_code`, `steps`), `agent_view_url`, `latest_answer`, `created_at`, `started_at`, `finished_at`.
 
+**Custom agents** (checked 28 November 2026, https://hub.hcompany.ai/agents-api/agents/overview.md, sessions/create.md, multi-agent.md, agents/list.md):
+
+| Fact | Value |
+| --- | --- |
+| Naming | A custom agent's catalog `name` is kebab-case with an optional single `org/` prefix. `h/` is reserved. Sessions take it in `agent`, e.g. `"sidekick-booker"`; `"sidekick-booker:3"` pins revision 3; a bare name runs the latest revision. How agents made in the platform UI are named is not documented: list them with `GET /agents` (`scripts/list_agents.py`). |
+| Overrides | Apply to custom agents. They are applied after the agent, its environments, skills and subagents are resolved, and replace the value at the path. Wrong path or type: `422`. |
+| Skills, subagents | Read from the agent; nothing to pass at session creation. |
+| Subagents | Child sessions, listed in the parent's `status.subagent_session_ids`. Child sessions never queue: at capacity the create fails with `429` even with `queue: true`. Cancelling the manager cascades. |
+| Session object | Adds `agent_revision`; `status` adds `outcome`, `subagent_session_ids`. |
+| List agents | `GET /agents?reserved=false&include=revision`, response `items`, `page`, `total`. |
+
 **Structured output:** with `overrides: {"agent.answer_format": <JSON Schema>}`, `latest_answer` is a JSON object matching the schema once the session is terminal. If the answer never validates, the session fails with `error_code: answer_validation`. The Python SDK alternative is `answer_schema=<Pydantic model>` on `run_session`. Do not set both.
 
 ### 2.2 ElevenLabs Agents
@@ -778,6 +789,8 @@ Check these in vendor documentation when you reach them, and record the answer i
 | Whether H's `agent_view_url` is viewable without logging in to the H Platform | Dashboard live-view link on the demo machine |
 | Exact field names in H's `GET /sessions/{id}/status` response | `h_agents.py` parsing. Fall back to `GET /sessions/{id}`, whose `status.status` is documented. |
 | Typical duration of an availability run on a real clinic site | Whether the callback becomes the main path |
+| The catalog names of the agents created in the platform UI (with or without an `org/` prefix) | `HAI_AVAILABILITY_AGENT`, `HAI_BOOKING_AGENT`; run `scripts/list_agents.py` |
+| Whether a custom agent's web environment accepts the `start_url` override | `h_agents.py` retries once without it on a matching `422` |
 
 ---
 
@@ -798,6 +811,7 @@ Agreed with the owner on 28 November 2026. Where this section and earlier sectio
 | **Supabase Postgres for storage only**, through `PgRepo` and `DATABASE_URL`. The migration is unchanged in intent; RLS and the Realtime publication are harmless extras. Tested against Postgres 16. | Supabase as the dashboard's live feed | `backend/app/repo.py`, `supabase/migrations/0001_init.sql` |
 | **Demo consent.** In demo mode the seeded profile has consent recorded, because the browser agent's prompt has no consent step. | Spoken consent on the first call (product spec section 6) | `seed.seed_demo(consent=True)` |
 | **One Render service** serves the backend, pages and clinics. | Separate static sites for the mock clinic and dashboard | `render.yaml`, `docs/deploy.md` |
+| **Custom H agents per task.** `sidekick-availability-checker` reads availability and `sidekick-booker` books, named by `HAI_AVAILABILITY_AGENT` and `HAI_BOOKING_AGENT` (empty: `HAI_AGENT`). Sidekick still sends its own answer schema as an override, so parsing and guards are unchanged. `sidekick-clinic-finder` and `sidekick-search-manager` are not wired in: they search the open web for real clinics, which needs the owner's decision on site terms (section 12), and the manager plus three checkers needs 4 concurrent sessions, more than the free plan's 3 (child sessions fail with `429` instead of queueing). The booker is never reachable from the manager. | `h/web-surfer-flash` for every task | `config.agent_for`, `h_agents.create_session(agent=...)` |
 
 Milestones affected: M4 (voice in the browser) is done through the prototype's agent; M5 (phone) is dropped; M6 (dashboard) is done as a polled page; M7 is email only and the post-call webhook is not needed (the phone page forwards the transcript); in M8 the callback flow is dropped.
 

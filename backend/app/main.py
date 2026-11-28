@@ -24,6 +24,7 @@ from app.seed import clinic_candidates, seed_demo
 from app.services import Services, get_services
 from app.simulated_agents import SimulatedAgents
 from app.state import SessionStateMachine
+from app.wrapup import WrapUpNotifier
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def build_services(
         h,
         settings,
         candidates if candidates is not None else clinic_candidates(settings),
-        notifier=messenger,
+        notifier=WrapUpNotifier(repo, messenger),
         verify_booking=clinics.verify,
         clock=clock,
         poll_interval_s=poll_interval_s,

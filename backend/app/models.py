@@ -124,6 +124,9 @@ class EventKind(StrEnum):
     state_changed = "state_changed"
     summary_updated = "summary_updated"
     consent_recorded = "consent_recorded"
+    triage_decided = "triage_decided"
+    travel_recorded = "travel_recorded"
+    wrap_up = "wrap_up"
     search_started = "search_started"
     options_presented = "options_presented"
     confirmation_prepared = "confirmation_prepared"
@@ -184,6 +187,12 @@ class CallSession(BaseModel):
     confirmed_at: datetime | None = None
     confirmed_payload: dict[str, JsonValue] | None = None
     search_generation: int = 0
+    # The decision tree's result (app.triage). Booking is only possible for face_to_face.
+    triage_outcome: str | None = None
+    triage_rule: str | None = None
+    triage_reason: str | None = None
+    triaged_at: datetime | None = None
+    needs_taxi: bool = False
     demo: bool = False
     started_at: datetime = Field(default_factory=utcnow)
     ended_at: datetime | None = None

@@ -63,7 +63,7 @@
   <section class="panel" id="p-transcript"><h2>Live call</h2><div id="transcript"></div></section>
   <section class="panel" id="p-agents"><h2>H computer-use agents</h2><div class="agents" id="agents"></div></section>
   <section class="panel" id="p-request"><h2>What Margaret wants</h2><div id="request"></div><h2 style="margin-top:16px">Options found</h2><div id="options"></div></section>
-  <section class="panel" id="p-result"><h2>Booking</h2><div id="alerts"></div><div id="booking"></div><div id="emails"></div><h2 style="margin-top:16px">Log</h2><div class="events" id="events"></div></section>
+  <section class="panel" id="p-result"><h2>Booking</h2><div id="alerts"></div><div id="booking"></div><div id="emails"></div><div class="kv" style="margin-top:6px"><a href="/mail" target="_blank" style="color:var(--accent)">Open mailbox ↗</a></div><h2 style="margin-top:16px">Log</h2><div class="events" id="events"></div></section>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -91,7 +91,8 @@ function render(s) {
   // request summary
   const r = s.request || {};
   $('request').innerHTML = (s.summary ? `<div class="summary">${esc(s.summary)}</div>` : '<p class="empty">Nothing yet.</p>')
-    + (r.problem ? `<div class="kv">In her words: “${esc(r.problem)}”</div>` : '');
+    + (r.problem ? `<div class="kv">In her words: “${esc(r.problem)}”</div>` : '')
+    + (s.triage ? `<div class="kv" style="margin-top:6px">Route: <b style="color:var(--accent)">${esc(s.triage.outcome.replace(/_/g, ' '))}</b> · rule ${esc(s.triage.matched_rule)}${s.triage.needs_taxi ? ' · 🚕 needs help getting there' : ''}</div>` : '');
 
   // agents (current call only, newest first)
   const agents = Object.values(s.agents).filter(a => a.call_id === s.call_id).sort((a,b) => b.started - a.started);

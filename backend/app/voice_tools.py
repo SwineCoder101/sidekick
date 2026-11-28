@@ -30,6 +30,9 @@ from app.safety import is_yes
 from app.services import Services, ServicesDep, require_secret
 from app.state import GuardError, GuardReason
 from app.summary import UK, WEEKDAYS, parse_window, spoken_reference, spoken_slot, summary_sentence
+from app.triage import SAY, TAXI_SAY, TriageAnswers, TriageOutcome, age_on, decide
+from app.triage_actions import OUTCOME_HOOKS
+from app.wrapup import wrap_up_triage
 
 log = logging.getLogger(__name__)
 
@@ -175,6 +178,20 @@ async def start_search(request: Request, services: ServicesDep) -> Body:
                 "status": "not_registered",
                 "instruction": "Say this phone is not set up with Sidekick yet and a family member "
                 "can set it up. Do not start a search.",
+            }
+        if error.reason == GuardReason.not_face_to_face:
+            if session.triage_outcome is None:
+                return {
+                    "status": "not_triaged",
+                    "instruction": "Do not search yet. Ask the screening questions in order and "
+                    "call triage first.",
+                }
+            return {
+                "status": "not_face_to_face",
+                "outcome": session.triage_outcome,
+                "instruction": "Do not search: Sidekick only books face-to-face appointments, and "
+                "this call was routed elsewhere. Repeat where to go next: "
+                + SAY[TriageOutcome(session.triage_outcome)],
             }
         return {"status": "error", "instruction": "Apologise and try again in a moment."}
 
@@ -528,8 +545,9 @@ async def check_booking(request: Request, services: ServicesDep) -> Body:
             f"{spoken_slot(record.slot_start)}, "
             f"{_price(option.price_gbp)}, and {PAYMENT_WORDS[option.payment]}. Her reference is "
             f"{spoken_reference(record.reference)}. Say an email with the details is on its way "
-            "to her "
-            "and to Sarah. Ask if there is anything else.",
+            "to her and to Sarah. Then ask whether she can get to the appointment on her own, "
+            "and call triage with can_travel_alone set to her answer (yes, no or unsure). Then "
+            "ask if there is anything else.",
         }
 
     events = await services.repo.list_events(session.id)
@@ -604,3 +622,139 @@ async def emergency(request: Request, services: ServicesDep) -> Body:
     return await _emergency(
         services, session.id, str(body.get("what") or "unspecified").strip()[:200]
     )
+
+
+# ---------------------------------------------------------------------------
+# triage: the call decision tree (backend logic in app/triage.py)
+# ---------------------------------------------------------------------------
+
+ANSWER_WORDS = {
+    "yes": "yes",
+    "y": "yes",
+    "yeah": "yes",
+    "true": "yes",
+    "no": "no",
+    "n": "no",
+    "nope": "no",
+    "false": "no",
+    "unsure": "unsure",
+    "not sure": "unsure",
+    "dont know": "unsure",
+    "maybe": "unsure",
+}
+SCREENING_KEYS = ("life_threatening", "needs_care_today", "pharmacy_condition", "needs_in_person")
+
+
+def _answer(value: JsonValue) -> str | None:
+    """A screening answer as "yes", "no" or "unsure". Missing stays None (not asked yet).
+    Anything unrecognised counts as "unsure", so the tree escalates."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    word = str(value).strip().lower().replace("'", "").replace("’", "")
+    return ANSWER_WORDS.get(word, "unsure")
+
+
+async def _session_for(services: Services, raw: JsonValue) -> CallSession | None:
+    if raw:
+        try:
+            found = await services.repo.get_session(UUID(str(raw)))
+        except ValueError:
+            found = None
+        if found is not None:
+            services.current_session_id = found.id
+            return found
+    return await _session(services, create=True)
+
+
+@router.post("/triage")
+async def triage(request: Request, services: ServicesDep) -> Body:
+    """Store the decision tree's outcome and say where to go next. Call before any search.
+
+    Body: session_id (optional), caller_words, and "yes" / "no" / "unsure" for
+    life_threatening, needs_care_today, pharmacy_condition, needs_in_person and, after a
+    face-to-face booking, can_travel_alone. The backend decides the branch.
+    """
+    body = await _json(request)
+    session = await _session_for(services, body.get("session_id"))
+    if session is None:
+        return _no_call()
+    words = str(body.get("caller_words") or "").strip()
+
+    # Question 5 after a face-to-face booking: record travel only, never re-triage.
+    travel = _answer(body.get("can_travel_alone"))
+    asked_screening = any(body.get(k) not in (None, "") for k in SCREENING_KEYS)
+    if (
+        travel is not None
+        and not asked_screening
+        and not words
+        and session.triage_outcome == TriageOutcome.face_to_face
+    ):
+        needs_taxi = travel != "yes"
+        try:
+            await services.machine.record_travel(session.id, needs_taxi=needs_taxi)
+        except GuardError:
+            return {"status": "error", "instruction": "Carry on; that could not be saved."}
+        return {
+            "status": "travel_saved",
+            "needs_taxi": needs_taxi,
+            "say": TAXI_SAY if needs_taxi else "Good, I've noted you can get there on your own.",
+            "instruction": "Say 'say' word for word. Do not book a taxi.",
+        }
+
+    if session.is_terminal:  # a new problem after a stop: a fresh call
+        session = await begin_demo_session(services)
+
+    age = None
+    if session.profile_id is not None:
+        profile = await services.repo.get_profile(session.profile_id)
+        if profile is not None:
+            age = age_on(profile.date_of_birth, services.clock().astimezone(UK).date())
+    answers = TriageAnswers.model_validate(
+        {
+            "caller_words": words,
+            **{k: _answer(body.get(k)) for k in (*SCREENING_KEYS, "can_travel_alone")},
+            "age": age,
+        }
+    )
+    decision = decide(answers)
+
+    try:
+        await services.machine.record_triage(session.id, decision)
+    except GuardError:
+        # Past the screening (a search is under way). A red flag still stops everything.
+        if decision.outcome == TriageOutcome.emergency_999:
+            return await _emergency(services, session.id, decision.matched_rule)
+        return {
+            "status": "already_triaged",
+            "outcome": session.triage_outcome,
+            "instruction": "The screening is done. Carry on with the call.",
+        }
+
+    result: Body = {
+        "status": "decided",
+        "outcome": decision.outcome.value,
+        "matched_rule": decision.matched_rule,
+        "needs_taxi": decision.needs_taxi,
+        "say": SAY[decision.outcome],
+    }
+
+    if decision.outcome == TriageOutcome.emergency_999:
+        await wrap_up_triage(services.repo, services.messenger, session.id, decision.outcome, words)
+        emergency = await _emergency(services, session.id, decision.matched_rule)
+        return result | {"instruction": emergency["instruction"]}
+
+    if decision.outcome == TriageOutcome.face_to_face:
+        return result | {
+            "instruction": "Say 'say' word for word. Then read back the plan in two sentences and, "
+            "when she agrees, call start_search with her problem in her own words.",
+        }
+
+    hook = OUTCOME_HOOKS[decision.outcome]
+    await hook(session.id, decision)
+    await wrap_up_triage(services.repo, services.messenger, session.id, decision.outcome, words)
+    return result | {
+        "instruction": "Say 'say' word for word. Do not search or book anything. Say a note of "
+        "this call is on its way by email, then ask if there is anything else.",
+    }

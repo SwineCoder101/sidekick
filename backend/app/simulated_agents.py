@@ -56,6 +56,7 @@ class SimulatedAgents:
         group_id: str,
         idempotency_key: str,
         start_url: str | None = None,
+        agent: str | None = None,
     ) -> HSession:
         kind = "book_slot" if answer_schema.get("title") == "BookingResult" else "get_availability"
         session = _Session(

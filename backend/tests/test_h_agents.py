@@ -154,3 +154,60 @@ async def test_status_as_plain_string_is_accepted(client: HAgentsClient) -> None
     )
     session = await client.get_session("sess_1")
     assert session.is_terminal
+
+
+@respx.mock
+async def test_create_session_can_name_a_custom_agent(client: HAgentsClient) -> None:
+    route = respx.post(f"{BASE}/sessions").mock(
+        return_value=httpx.Response(201, json=session_payload("pending"))
+    )
+    await create(client, agent="sidekick-booker:3")
+    body = json.loads(route.calls.last.request.content)
+    assert body["agent"] == "sidekick-booker:3"
+    assert body["overrides"]["agent.answer_format"] == SCHEMA  # still ours
+
+
+@respx.mock
+async def test_rejected_start_url_retries_once_without_it(client: HAgentsClient) -> None:
+    route = respx.post(f"{BASE}/sessions").mock(
+        side_effect=[
+            httpx.Response(
+                422, text='{"detail": "agent.environments[kind=web].start_url: no match"}'
+            ),
+            httpx.Response(201, json=session_payload("pending")),
+        ]
+    )
+    session = await create(client, agent="sidekick-availability-checker")
+    assert session.id == "sess_1"
+    first, second = (json.loads(c.request.content) for c in route.calls)
+    assert "agent.environments[kind=web].start_url" in first["overrides"]
+    assert "agent.environments[kind=web].start_url" not in second["overrides"]
+    assert route.calls[1].request.headers["Idempotency-Key"] == "key-1:no-start-url"
+
+
+@respx.mock
+async def test_other_422s_are_not_retried(client: HAgentsClient) -> None:
+    route = respx.post(f"{BASE}/sessions").mock(
+        return_value=httpx.Response(422, text="bad timezone")
+    )
+    with pytest.raises(HAgentsError):
+        await create(client)
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_list_agents_reads_the_org_catalog(client: HAgentsClient) -> None:
+    route = respx.get(f"{BASE}/agents").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "items": [{"name": "sidekick-booker", "skills": ["patient-form-filling"]}],
+                "page": 1,
+                "total": 1,
+            },
+        )
+    )
+    agents = await client.list_agents()
+    assert [a["name"] for a in agents] == ["sidekick-booker"]
+    params = route.calls.last.request.url.params
+    assert params["reserved"] == "false" and params["include"] == "revision"

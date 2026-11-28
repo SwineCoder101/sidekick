@@ -64,6 +64,18 @@ async def test_scripted_call_books_an_appointment(repo_and_phone: tuple[Repo, st
         sid = str(session.id)
         assert await hx.services.machine.registration(session.id) == "true"
 
+        decided = await tool(
+            client,
+            "triage",
+            session_id=sid,
+            caller_words=PROBLEM,
+            life_threatening="no",
+            needs_care_today="no",
+            pharmacy_condition="no",
+            needs_in_person="yes",
+        )
+        assert decided["outcome"] == "face_to_face", decided
+
         started = await tool(
             client, "start_clinic_search", session_id=sid, problem_in_her_words=PROBLEM
         )

@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.models import SessionState
-from tests.fakes import BOOKED, HEADERS, FakeH, Harness, app_for, make_harness
+from tests.fakes import BOOKED, FACE_TO_FACE, HEADERS, FakeH, Harness, app_for, make_harness
 
 S = SessionState
 PROBLEM = "My knee has been hurting for a week"
@@ -39,6 +39,7 @@ class Api:
 
     async def begin(self, caller: str = "07700 900123") -> str:
         session = await self.hx.services.machine.begin(caller_number=caller, demo=True)
+        await self.hx.services.machine.record_triage(session.id, FACE_TO_FACE)
         return str(session.id)
 
     async def state(self, session_id: str) -> SessionState:
@@ -199,7 +200,8 @@ async def test_update_summary_researches_during_search(api: Api) -> None:
         "update_summary", session_id=sid, field="preferred_window", value="Wednesday morning"
     )
     assert data["ok"] is True and data["research"] is True
-    assert data["summary"] == f"So far: {PROBLEM}, Wednesday morning."
+    # Triaged face to face, so the visit type is in person.
+    assert data["summary"] == f"So far: {PROBLEM}, Wednesday morning, in person."
     await api.drain()
     assert len(api.hx.h.of_kind("get_availability")) == 4
 

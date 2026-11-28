@@ -17,7 +17,17 @@ from app.models import (
 )
 from app.orchestrator import Orchestrator, select_options
 from app.state import GuardError, GuardReason
-from tests.fakes import BOOKED, MOCK, NOW, FakeH, Harness, availability_answer, make_harness, uk
+from tests.fakes import (
+    BOOKED,
+    FACE_TO_FACE,
+    MOCK,
+    NOW,
+    FakeH,
+    Harness,
+    availability_answer,
+    make_harness,
+    uk,
+)
 
 S = SessionState
 PROBLEM = "My knee has been hurting for a week"
@@ -25,6 +35,7 @@ PROBLEM = "My knee has been hurting for a week"
 
 async def searching(hx: Harness) -> UUID:
     session = await hx.services.machine.begin(caller_number="07700 900123", demo=True)
+    await hx.services.machine.record_triage(session.id, FACE_TO_FACE)
     await hx.services.machine.start_clinic_search(session.id, PROBLEM)
     return session.id
 
@@ -527,3 +538,25 @@ async def test_callback_without_dialer_waits() -> None:
     hx.h.release_all()
     await hx.services.orchestrator.drain()
     assert await state(hx, sid) == S.callback_pending
+
+
+async def test_each_task_uses_its_configured_agent() -> None:
+    hx = await make_harness(
+        hai_availability_agent="sidekick-availability-checker", hai_booking_agent="sidekick-booker"
+    )
+    sid, first = await presenting(hx)
+    await hx.services.machine.confirm_booking(
+        sid, option_id=first.id, slot_start=uk(2026, 12, 1, 10, 30), price_spoken=79
+    )
+    await hx.services.orchestrator.start_booking(sid)
+    await hx.services.orchestrator.drain()
+    assert {r.agent for r in hx.h.of_kind("get_availability")} == {"sidekick-availability-checker"}
+    assert [r.agent for r in hx.h.of_kind("book_slot")] == ["sidekick-booker"]
+
+
+async def test_without_custom_agents_the_default_agent_is_used() -> None:
+    hx = await make_harness()
+    sid = await searching(hx)
+    await hx.services.orchestrator.start_search(sid)
+    await hx.services.orchestrator.drain()
+    assert {r.agent for r in hx.h.runs} == {"h/web-surfer-flash"}

@@ -85,6 +85,7 @@ async def make_world(*, consent: bool = True, registered: bool = True) -> World:
     stored = await repo.get_session(session.id)
     assert stored is not None
     stored.problem = PROBLEM
+    stored.triage_outcome = "face_to_face"
     stored.chosen_option_id = option.id
     stored.confirmed_payload = {
         "option_id": str(option.id),
@@ -967,3 +968,99 @@ async def test_emergency_records_phrase() -> None:
     assert events[-2].kind == EventKind.emergency
     assert events[-2].payload == {"phrase": "trouble breathing"}
     assert events[-1].payload["to"] == "emergency"
+
+
+# ---------------------------------------------------------------------------
+# The decision tree's outcome gates searching and booking
+# ---------------------------------------------------------------------------
+
+NOT_FACE_TO_FACE = [
+    None,
+    "urgent_same_day",
+    "pharmacy",
+    "telephone_appointment",
+    "urgent_gp_callback",
+    "emergency_999",
+]
+
+
+@pytest.mark.parametrize("outcome", NOT_FACE_TO_FACE)
+async def test_booking_is_rejected_unless_face_to_face(outcome: str | None) -> None:
+    w = await make_world()
+    await force(
+        w, S.presenting, triage_outcome=outcome, chosen_option_id=None, confirmed_payload=None
+    )
+    await expect_guard(
+        GuardReason.not_face_to_face,
+        w.machine.confirm_booking(w.sid, option_id=w.option.id, slot_start=SLOT, price_spoken=79),
+    )
+    assert (await stored(w)).state == S.presenting
+
+    await force(w, S.confirming, triage_outcome=outcome, chosen_option_id=w.option.id)
+    await expect_guard(
+        GuardReason.not_face_to_face,
+        w.machine.confirm(w.sid, option_id=w.option.id, slot_start=SLOT, price_spoken=79),
+    )
+
+
+@pytest.mark.parametrize("outcome", NOT_FACE_TO_FACE)
+async def test_search_is_rejected_unless_face_to_face(outcome: str | None) -> None:
+    w = await make_world()
+    await force(w, S.greeting, triage_outcome=outcome, problem=None)
+    mark = await last_event_id(w)
+    await expect_guard(GuardReason.not_face_to_face, w.machine.start_clinic_search(w.sid, PROBLEM))
+    assert (await stored(w)).state == S.greeting
+    assert await w.repo.list_events(w.sid, after_id=mark) == []
+    await force(w, S.readback, triage_outcome=outcome)
+    await expect_guard(GuardReason.not_face_to_face, w.machine.accept_plan(w.sid))
+
+
+async def test_record_triage_stores_the_decision_and_sets_in_person() -> None:
+    from app.triage import TriageDecision, TriageOutcome
+
+    w = await make_world()
+    await force(w, S.greeting, triage_outcome=None, visit_type=None)
+    decision = TriageDecision(
+        TriageOutcome.face_to_face, "q4:yes", "A GP needs to see her.", needs_taxi=True
+    )
+    session = await w.machine.record_triage(w.sid, decision)
+    assert (session.triage_outcome, session.triage_rule, session.needs_taxi) == (
+        "face_to_face",
+        "q4:yes",
+        True,
+    )
+    assert session.visit_type == "in_person" and session.state == S.greeting
+    event = (await w.repo.list_events(w.sid))[-1]
+    assert event.kind == EventKind.triage_decided and event.payload["outcome"] == "face_to_face"
+
+
+async def test_record_triage_only_before_a_search() -> None:
+    from app.triage import TriageDecision, TriageOutcome
+
+    w = await make_world()
+    await force(w, S.searching)
+    await expect_guard(
+        GuardReason.wrong_state,
+        w.machine.record_triage(w.sid, TriageDecision(TriageOutcome.pharmacy, "x", "y")),
+    )
+
+
+async def test_record_travel_needs_face_to_face_and_works_after_booking() -> None:
+    w = await make_world()
+    await force(w, S.done)
+    session = await w.machine.record_travel(w.sid, needs_taxi=True)
+    assert session.needs_taxi is True and session.state == S.done
+    await force(w, S.done, triage_outcome="pharmacy")
+    await expect_guard(
+        GuardReason.not_face_to_face, w.machine.record_travel(w.sid, needs_taxi=True)
+    )
+
+
+async def test_red_flag_after_triage_still_moves_to_emergency() -> None:
+    w = await make_world()
+    await force(w, S.presenting)  # triaged face to face, options on the table
+    await expect_guard(
+        GuardReason.emergency,
+        w.machine.update_summary(w.sid, SummaryField.notes_for_doctor, "and now my arm is weak"),
+    )
+    assert (await stored(w)).state == S.emergency

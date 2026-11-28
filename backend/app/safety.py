@@ -48,6 +48,9 @@ EMERGENCY_PHRASES: dict[str, tuple[str, ...]] = {
         "slurring my words",
         "cant lift my arm",
         "cannot lift my arm",
+        "arm is weak",
+        "arm weakness",
+        "arm has gone weak",
     ),
     "heavy bleeding": (
         "heavy bleeding",
@@ -87,6 +90,25 @@ EMERGENCY_PHRASES: dict[str, tuple[str, ...]] = {
         "dont want to be here anymore",
         "better off dead",
     ),
+    "fitting": (
+        "having a fit",
+        "had a fit",
+        "is fitting",
+        "seizure",
+        "seizures",
+        "convulsing",
+        "convulsion",
+    ),
+    "severe allergic reaction": (
+        "anaphylaxis",
+        "anaphylactic",
+        "throat is swelling",
+        "throat is closing",
+        "tongue is swelling",
+        "lips are swelling",
+        "face is swelling up",
+        "severe allergic reaction",
+    ),
     "collapse": (
         "collapsed",
         "unconscious",
@@ -110,6 +132,23 @@ _PATTERNS: tuple[tuple[str, str], ...] = tuple(
     for category, phrases in EMERGENCY_PHRASES.items()
     for phrase in phrases
 )
+
+
+def normalise_text(text: str) -> str:
+    """Lower case, no apostrophes, words separated by single spaces, padded with spaces."""
+    return _normalise(text)
+
+
+def first_match(text: str | None, phrases: dict[str, tuple[str, ...]]) -> str | None:
+    """The key of the first phrase group with a whole-phrase match in the text, or None.
+    Phrases are written in normalised form (see EMERGENCY_PHRASES)."""
+    if not text:
+        return None
+    normalised = _normalise(text)
+    for key, group in phrases.items():
+        if any(f" {phrase} " in normalised for phrase in group):
+            return key
+    return None
 
 
 def find_emergency(text: str | None) -> str | None:
