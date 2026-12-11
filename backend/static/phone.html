@@ -8,53 +8,111 @@
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
   html, body { margin:0; height:100%; background:#111; color:#fff; font-family:-apple-system, 'Segoe UI', Roboto, sans-serif }
-  .screen { max-width:430px; height:100%; margin:0 auto; display:flex; flex-direction:column; align-items:center; padding:48px 24px 40px }
-  .avatar { width:110px; height:110px; border-radius:50%; background:linear-gradient(135deg,#2a9d8f,#264653); display:flex; align-items:center; justify-content:center; font-size:48px; font-weight:600; margin-top:20px }
+  .app { max-width:430px; height:100%; margin:0 auto; display:flex; flex-direction:column }
+  .hidden { display:none !important }
+
+  /* Contact header: large before the conversation starts, compact once it has messages */
+  .head { display:flex; flex-direction:column; align-items:center; padding:48px 24px 12px; transition:padding .2s }
+  .avatar { width:110px; height:110px; border-radius:50%; background:linear-gradient(135deg,#2a9d8f,#264653); display:flex; align-items:center; justify-content:center; font-size:48px; font-weight:600; flex:none; transition:all .2s }
   .name { font-size:32px; margin-top:18px; font-weight:400 }
   .number { color:#aaa; margin-top:4px; font-size:17px }
-  .status { color:#aaa; margin-top:10px; font-size:17px; min-height:24px }
-  .keypad { display:grid; grid-template-columns:repeat(3, 76px); gap:18px 26px; margin-top:auto }
-  .key { width:76px; height:76px; border-radius:50%; background:#333; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:30px; user-select:none }
-  .key small { font-size:10px; letter-spacing:2px; color:#bbb }
-  .controls { display:flex; gap:40px; margin-top:34px; align-items:center }
-  .call, .end { width:78px; height:78px; border-radius:50%; border:0; display:flex; align-items:center; justify-content:center; cursor:pointer }
-  .call { background:#34c759 } .end { background:#ff3b30 }
-  .call svg, .end svg { width:34px; height:34px; fill:#fff }
-  .end svg { transform:rotate(135deg) }
-  .speaking { margin-top:30px; height:40px; display:flex; gap:5px; align-items:center }
-  .speaking i { width:6px; height:10px; background:#34c759; border-radius:3px; transition:height .15s }
+  .status { color:#aaa; margin-top:6px; font-size:17px; min-height:22px }
+  .compact .head { flex-direction:row; gap:12px; padding:12px 16px; border-bottom:1px solid #222 }
+  .compact .avatar { width:44px; height:44px; font-size:20px }
+  .compact .name { font-size:18px; margin:0; font-weight:500 }
+  .compact .number { display:none }
+  .compact .status { margin:0; font-size:13px; min-height:0 }
+  .compact .who { flex:1 }
+  .who { display:flex; flex-direction:column; align-items:center }
+  .compact .who { align-items:flex-start }
+
+  .speaking { height:40px; display:flex; gap:5px; align-items:center; justify-content:center }
+  .compact .speaking { height:30px }
+  .speaking i { width:6px; height:10px; background:#34c759; border-radius:3px }
   .live .speaking i { animation:bounce 0.9s infinite ease-in-out }
   .speaking i:nth-child(2){animation-delay:.1s} .speaking i:nth-child(3){animation-delay:.2s} .speaking i:nth-child(4){animation-delay:.3s} .speaking i:nth-child(5){animation-delay:.4s}
-  @keyframes bounce { 0%,100%{height:8px} 50%{height:34px} }
+  @keyframes bounce { 0%,100%{height:8px} 50%{height:28px} }
   .listening .speaking i { background:#0a84ff }
-  .hidden { display:none !important }
-  .err { color:#ff6b6b; text-align:center; margin-top:10px; font-size:14px; max-width:320px }
+
+  /* Conversation */
+  .log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:8px; min-height:0 }
+  .hint { margin:auto; color:#777; text-align:center; font-size:16px; line-height:1.5; max-width:300px }
+  .bubble { max-width:78%; padding:10px 14px; border-radius:18px; font-size:18px; line-height:1.35; white-space:pre-wrap; word-wrap:break-word }
+  .bubble.agent { align-self:flex-start; background:#2c2c2e; border-bottom-left-radius:6px }
+  .bubble.user { align-self:flex-end; background:#0a84ff; border-bottom-right-radius:6px }
+  .note { align-self:center; color:#888; font-size:13px; margin:6px 0; text-align:center }
+  .typing { align-self:flex-start; background:#2c2c2e; border-radius:18px; padding:12px 14px; display:flex; gap:4px }
+  .typing i { width:7px; height:7px; border-radius:50%; background:#888; animation:blink 1.2s infinite }
+  .typing i:nth-child(2){animation-delay:.2s} .typing i:nth-child(3){animation-delay:.4s}
+  @keyframes blink { 0%,80%,100%{opacity:.3} 40%{opacity:1} }
+  .err { color:#ff6b6b; text-align:center; font-size:14px; padding:0 24px }
+
+  /* Bottom: text box, then call controls */
+  .compose { display:flex; gap:8px; padding:10px 12px; border-top:1px solid #222 }
+  .compose textarea { flex:1; resize:none; background:#1c1c1e; color:#fff; border:1px solid #333; border-radius:20px; padding:10px 14px; font:inherit; font-size:18px; max-height:120px }
+  .compose .send { width:44px; height:44px; border-radius:50%; border:0; background:#0a84ff; color:#fff; font-size:20px; cursor:pointer; align-self:flex-end }
+  .compose .send:disabled { background:#333; cursor:default }
+  .controls { display:flex; gap:40px; justify-content:center; align-items:center; padding:8px 0 calc(20px + env(safe-area-inset-bottom)) }
+  .round { width:64px; height:64px; border-radius:50%; border:0; display:flex; align-items:center; justify-content:center; cursor:pointer }
+  .round svg { width:28px; height:28px; fill:#fff }
+  .call { background:#34c759 } .end { background:#ff3b30 } .end svg { transform:rotate(135deg) }
+  .mute { background:#333 } .mute.on { background:#fff } .mute.on svg { fill:#111 }
+  .label { text-align:center; color:#aaa; font-size:12px; margin-top:6px }
+  .ctl { display:flex; flex-direction:column; align-items:center }
 </style>
 </head>
 <body>
-<div class="screen" id="screen">
-  <div class="avatar">S</div>
-  <div class="name">Sidekick</div>
-  <div class="number">020 7946 0999</div>
-  <div class="status" id="status">mobile</div>
-  <div class="speaking hidden" id="bars"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="app" id="app">
+  <div class="head">
+    <div class="avatar">S</div>
+    <div class="who">
+      <div class="name">Sidekick</div>
+      <div class="number">020 7946 0999</div>
+      <div class="status" id="status">mobile</div>
+    </div>
+    <div class="speaking hidden" id="bars"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="log" id="log" aria-live="polite">
+    <div class="hint" id="hint">Tap the green button to talk to Sidekick, or type a message below.</div>
+  </div>
   <div class="err" id="err"></div>
 
-  <div class="keypad" id="keypad">
-    <div class="key">1<small>&nbsp;</small></div><div class="key">2<small>ABC</small></div><div class="key">3<small>DEF</small></div>
-    <div class="key">4<small>GHI</small></div><div class="key">5<small>JKL</small></div><div class="key">6<small>MNO</small></div>
-    <div class="key">7<small>PQRS</small></div><div class="key">8<small>TUV</small></div><div class="key">9<small>WXYZ</small></div>
-    <div class="key">*</div><div class="key">0<small>+</small></div><div class="key">#</div>
-  </div>
+  <form class="compose" id="compose">
+    <textarea id="text" rows="1" placeholder="Type a message" aria-label="Message to Sidekick"></textarea>
+    <button class="send" id="send" type="submit" aria-label="Send" disabled>&#x2191;</button>
+  </form>
   <div class="controls">
-    <button class="call" id="call" aria-label="Call"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
-    <button class="end hidden" id="end" aria-label="End call"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+    <div class="ctl hidden" id="muteCtl">
+      <button class="round mute" id="mute" aria-label="Mute microphone" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg></button>
+      <div class="label" id="muteLabel">mute</div>
+    </div>
+    <div class="ctl" id="callCtl">
+      <button class="round call" id="call" aria-label="Call"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+      <div class="label" id="callLabel">call</div>
+    </div>
+    <div class="ctl hidden" id="endCtl">
+      <button class="round end" id="end" aria-label="End"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+      <div class="label">end</div>
+    </div>
   </div>
 </div>
 
 <script type="module">
+// One conversation screen. Typing with no call open starts a text-only session; the green
+// button starts a voice call, during which the caller can speak or type. Both are the same
+// ElevenLabs agent, so every side effect still goes through the backend's tools and guards.
 const $ = id => document.getElementById(id);
-let conversation = null, timer = null, started = 0;
+
+let conv = null;          // the live ElevenLabs session
+let mode = null;          // null | 'text' | 'voice'
+let starting = false;
+let ready = false;        // the agent has greeted (or we stopped waiting), so typed turns can go
+let pending = [];         // typed turns waiting for the session to be ready
+let muted = false;
+let timer = null, started = 0;
+const echoes = [];        // typed turns already shown and logged, in case the agent echoes them
+const history = [];       // this conversation's lines, to brief the agent when switching to voice
 
 async function loadClient() {
   try { return (await import('https://esm.sh/@elevenlabs/client')).Conversation; }
@@ -63,62 +121,186 @@ async function loadClient() {
 function post(url, body) {
   return fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body || {})}).catch(()=>{});
 }
+function errText(e) { return e && e.message ? e.message : String(e); }
 function setStatus(t) { $('status').textContent = t; }
 function tick() {
   const s = Math.floor((Date.now() - started) / 1000);
   setStatus(`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`);
 }
-function inCall(on) {
-  $('call').classList.toggle('hidden', on);
-  $('end').classList.toggle('hidden', !on);
-  $('keypad').classList.toggle('hidden', on);
-  $('bars').classList.toggle('hidden', !on);
+
+// ---- thread -----------------------------------------------------------------------------
+function scroll() { $('log').scrollTop = $('log').scrollHeight; }
+function compact() { $('app').classList.add('compact'); const h = $('hint'); if (h) h.remove(); }
+function bubble(role, text) {
+  compact(); hideTyping();
+  const d = document.createElement('div');
+  d.className = 'bubble ' + role; d.textContent = text;
+  $('log').appendChild(d); scroll();
+}
+function note(text) {
+  compact();
+  const d = document.createElement('div');
+  d.className = 'note'; d.textContent = text;
+  $('log').appendChild(d); scroll();
+}
+function showTyping() {
+  if ($('typing')) return;
+  const d = document.createElement('div');
+  d.className = 'typing'; d.id = 'typing'; d.innerHTML = '<i></i><i></i><i></i>';
+  $('log').appendChild(d); scroll();
+}
+function hideTyping() { const t = $('typing'); if (t) t.remove(); }
+
+// ---- controls ---------------------------------------------------------------------------
+function render() {
+  const voice = mode === 'voice';
+  $('muteCtl').classList.toggle('hidden', !voice);
+  $('callCtl').classList.toggle('hidden', voice);
+  $('endCtl').classList.toggle('hidden', !mode);
+  $('callLabel').textContent = mode === 'text' ? 'switch to call' : 'call';
+  $('bars').classList.toggle('hidden', !voice);
+  $('mute').classList.toggle('on', muted);
+  $('mute').setAttribute('aria-pressed', String(muted));
+  $('muteLabel').textContent = muted ? 'unmute' : 'mute';
+  if (!voice) $('app').classList.remove('live', 'listening');
+}
+
+// ---- session ----------------------------------------------------------------------------
+function deliver(text) {
+  echoes.push(text);
+  history.push(`Caller (typed): ${text}`);
+  conv.sendUserMessage(text);
+  post('/api/transcript', { source: 'user', message: text });
+  showTyping();
+}
+function flush() { while (pending.length && conv && ready) deliver(pending.shift()); }
+function becomeReady() { if (!ready) { ready = true; flush(); } }
+
+function onMessage(m) {
+  const source = m.source || m.role;
+  const text = (m.message || '').trim();
+  if (!text) return;
+  if (source === 'user') {
+    const i = echoes.indexOf(text);
+    if (i !== -1) { echoes.splice(i, 1); return; }   // a typed turn we already showed
+    bubble('user', text);
+    history.push(`Caller: ${text}`);
+  } else {
+    bubble('agent', text);
+    history.push(`Sidekick: ${text}`);
+    becomeReady();
+  }
+  post('/api/transcript', { source, message: text });
+}
+
+/** Open a session. `fresh` starts a new booking on the backend; switching from typing to a
+ *  call keeps the current one and briefs the agent with the conversation so far. */
+async function open(kind, fresh) {
+  starting = true; ready = false; muted = false;
+  $('err').textContent = '';
+  try {
+    const cfg = await (await fetch('/api/config')).json();
+    if (!cfg.agent_id) throw new Error('No ElevenLabs agent ID set. Add ELEVENLABS_AGENT_ID to .env and restart the server.');
+    if (kind === 'voice') {
+      setStatus('calling…');
+      try { await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { throw new Error('Microphone access is needed for a call. You can still type instead.'); }
+    } else {
+      setStatus('connecting…');
+    }
+    if (fresh) await post('/api/call/start');
+    const briefing = fresh ? null : history.slice(-30).join('\n');
+    const Conversation = await loadClient();
+    let session = null;
+    const options = {
+      agentId: cfg.agent_id,
+      dynamicVariables: { caller_name: cfg.caller_name, channel: kind === 'voice' ? 'call' : 'chat' },
+      onConnect: () => {
+        mode = kind; render();
+        if (kind === 'voice') { started = Date.now(); tick(); timer = setInterval(tick, 1000); }
+        else setStatus('online');
+        showTyping();
+        setTimeout(becomeReady, 4000);
+      },
+      onDisconnect: () => { if (session && conv === session) close(false); },
+      onError: (e) => { $('err').textContent = 'Connection error: ' + errText(e); },
+      onMessage,
+    };
+    if (kind === 'voice') {
+      options.connectionType = 'webrtc';
+      options.onModeChange = (m) => {
+        const v = m && (m.mode || m);
+        $('app').classList.toggle('live', v === 'speaking');
+        $('app').classList.toggle('listening', v === 'listening');
+      };
+    } else {
+      options.textOnly = true;
+    }
+    session = await Conversation.startSession(options);
+    conv = session;
+    if (briefing) {
+      session.sendContextualUpdate(
+        'The caller has just switched from typing to a voice call. This is the conversation so far:\n'
+        + briefing + '\nCarry on from where it left off. Do not ask again for anything already answered.');
+    }
+  } catch (e) {
+    $('err').textContent = errText(e);
+    hideTyping(); conv = null; mode = null; pending = []; render(); setStatus('mobile');
+  }
+  starting = false;
+}
+
+async function close(hangup = true, quiet = false) {
+  const was = conv, wasMode = mode;
+  conv = null; mode = null; ready = false; pending = []; echoes.length = 0;
+  clearInterval(timer);
+  if (hangup && was) { try { await was.endSession(); } catch (e) {} }
+  hideTyping(); render();
+  if (quiet || !was) return;
+  note(wasMode === 'voice' ? 'Call ended' : 'Chat ended');
+  history.length = 0;
+  setStatus(wasMode === 'voice' ? 'call ended' : 'chat ended');
+  setTimeout(() => { if (!mode) setStatus('mobile'); }, 2500);
 }
 
 $('call').onclick = async () => {
-  $('err').textContent = '';
-  const cfg = await (await fetch('/api/config')).json();
-  if (!cfg.agent_id) { $('err').textContent = 'No ElevenLabs agent ID set. Add ELEVENLABS_AGENT_ID to .env and restart the server.'; return; }
-  setStatus('calling…');
-  try {
-    await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (e) { $('err').textContent = 'Microphone access is needed for the call.'; setStatus('mobile'); return; }
-  await post('/api/call/start');
-  const Conversation = await loadClient();
-  try {
-    conversation = await Conversation.startSession({
-      agentId: cfg.agent_id,
-      connectionType: 'webrtc',
-      dynamicVariables: { caller_name: cfg.caller_name },
-      onConnect: () => { inCall(true); started = Date.now(); tick(); timer = setInterval(tick, 1000); },
-      onDisconnect: () => endCall(false),
-      onError: (e) => { $('err').textContent = 'Call error: ' + (e && e.message ? e.message : e); },
-      onModeChange: (m) => {
-        const mode = m && (m.mode || m);
-        $('screen').classList.toggle('live', mode === 'speaking');
-        $('screen').classList.toggle('listening', mode === 'listening');
-      },
-      onMessage: (m) => {
-        const source = m.source || m.role;
-        post('/api/transcript', { source, message: m.message });
-      },
-    });
-  } catch (e) {
-    $('err').textContent = 'Could not connect: ' + (e && e.message ? e.message : e);
-    setStatus('mobile');
+  if (starting) return;
+  if (mode === 'text') {
+    await close(true, true);
+    note('Switching to a call…');
+    await open('voice', false);
+  } else if (!mode) {
+    history.length = 0;
+    await open('voice', true);
   }
 };
+$('end').onclick = () => close(true);
+$('mute').onclick = () => {
+  if (mode !== 'voice' || !conv) return;
+  muted = !muted; conv.setMicMuted(muted); render();
+};
 
-async function endCall(hangup = true) {
-  clearInterval(timer);
-  if (hangup && conversation) { try { await conversation.endSession(); } catch (e) {} }
-  conversation = null;
-  inCall(false);
-  $('screen').classList.remove('live', 'listening');
-  setStatus('call ended');
-  setTimeout(() => setStatus('mobile'), 2500);
-}
-$('end').onclick = () => endCall(true);
+// ---- typing -----------------------------------------------------------------------------
+$('text').addEventListener('input', () => {
+  $('send').disabled = !$('text').value.trim();
+  $('text').style.height = 'auto';
+  $('text').style.height = Math.min($('text').scrollHeight, 120) + 'px';
+});
+$('text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('compose').requestSubmit(); }
+});
+$('compose').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('text').value.trim();
+  if (!text) return;
+  $('text').value = ''; $('text').style.height = 'auto'; $('send').disabled = true;
+  bubble('user', text);
+  if (conv && ready) { deliver(text); return; }
+  pending.push(text);
+  if (!conv && !starting) { history.length = 0; await open('text', true); }
+};
+
+render();
 </script>
 </body>
 </html>

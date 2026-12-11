@@ -17,7 +17,8 @@ the parts below.
 - **Language:** English.
 - **LLM:** any fast model with good tool calling.
 - **Authentication / security:** leave it **off** (public), so the phone page can connect with just the agent ID.
-- **Dynamic variable:** the phone page sends `caller_name` (= "Margaret"). The agent must be **public** (no authentication), because the phone page connects with only the agent ID.
+- **Text-only chat:** on the phone page the caller can type as well as speak. Typing with no call open starts a text-only session with the same agent (the SDK sends the `conversation.text_only` override); during a call, typed messages go into the call. In the agent's **Security** tab, under overrides, turn on **Text only**, or typing without a call will fail to connect. Typed turns use the same tools and backend guards as a call.
+- **Dynamic variables:** the phone page sends `caller_name` (= "Margaret") and `channel` (`call` or `chat`). In the agent's dynamic variables, give `channel` the default value `call`, so sessions that don't send it (such as the dashboard's test button) still start. The agent must be **public** (no authentication), because the phone page connects with only the agent ID.
 
 ## 2. First message
 
@@ -38,6 +39,7 @@ HOW YOU SPEAK
 - If she interrupts, stop and listen.
 - If she says "say that again", repeat your last sentence. If she says "I don't know", offer a sensible default and move on.
 - Never leave silence while you wait for a tool. Say what you are doing ("I'm looking at the clinic websites now").
+- This conversation is a {{channel}}. If it is "chat", she is typing, not speaking: keep replies to two or three short sentences, write numbers, times and dates plainly (for example "Tuesday 14 January at 10:30am"), and give one clinic or question per message. Everything else in this prompt still applies, including reading confirmations back exactly.
 
 WHAT YOU DO
 Today you can only help with GP appointments. For anything else say: "Today I can only help with GP appointments."

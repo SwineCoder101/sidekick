@@ -110,7 +110,8 @@ async def index(services: ServicesDep) -> str:
         '</head><body style="font-family:sans-serif;max-width:640px;margin:40px auto">'
         f"<h1>Sidekick</h1><p>Mode: <b>{mode}</b> · ElevenLabs agent: <b>{agent}</b><br>"
         f"Public URL: <code>{services.settings.base_url}</code></p>"
-        '<ul><li><a href="/phone">Phone screen</a></li><li><a href="/dashboard">Dashboard</a></li>'
+        '<ul><li><a href="/phone">Phone screen (call or message)</a></li>'
+        '<li><a href="/dashboard">Dashboard</a></li>'
         '<li><a href="/mail">Demo mailbox</a></li>'
         f"{clinics}</ul></body></html>"
     )
