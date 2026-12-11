@@ -118,7 +118,7 @@ async def index(services: ServicesDep) -> str:
         '</head><body style="font-family:sans-serif;max-width:640px;margin:40px auto">'
         f"<h1>Sidekick</h1><p>Mode: <b>{mode}</b> · ElevenLabs agent: <b>{agent}</b><br>"
         f"Public URL: <code>{services.settings.base_url}</code></p>"
-        '<ul><li><a href="/phone">Phone screen (call or message)</a></li>'
+        '<ul><li><a href="/chat">Chat or call</a> (also at <a href="/phone">/phone</a>)</li>'
         '<li><a href="/dashboard">Dashboard</a></li>'
         '<li><a href="/mail">Demo mailbox</a></li>'
         f"{clinics}</ul></body></html>"
@@ -126,7 +126,9 @@ async def index(services: ServicesDep) -> str:
 
 
 @router.get("/phone", include_in_schema=False)
+@router.get("/chat", include_in_schema=False)
 async def phone(services: ServicesDep) -> FileResponse:
+    """The caller's screen: speak, type, or both. /chat is the same page."""
     _require_demo(services)
     return _page("phone.html")
 

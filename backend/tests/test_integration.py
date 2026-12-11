@@ -414,7 +414,7 @@ async def test_reset_clears_the_call_and_clinic_records(demo: Demo) -> None:
 
 async def test_demo_routes_are_hidden_outside_demo_mode() -> None:
     async for demo in make_demo(demo_mode=False):
-        for path in ("/api/state", "/phone", "/dashboard", "/api/config"):
+        for path in ("/api/state", "/phone", "/chat", "/dashboard", "/api/config"):
             assert (await demo.client.get(path)).status_code == 404, path
         assert (await demo.client.post("/api/transcript", json={})).status_code == 404
 
@@ -422,6 +422,7 @@ async def test_demo_routes_are_hidden_outside_demo_mode() -> None:
 async def test_pages_and_clinic_api_are_served(demo: Demo) -> None:
     for path in (
         "/phone",
+        "/chat",
         "/dashboard",
         "/clinics/harbour",
         "/clinics/oldstreet",
@@ -430,6 +431,8 @@ async def test_pages_and_clinic_api_are_served(demo: Demo) -> None:
         response = await demo.client.get(path)
         assert response.status_code == 200 and "<html" in response.text.lower(), path
     assert (await demo.client.get("/clinics/nope")).status_code == 404
+    chat = await demo.client.get("/chat")
+    assert 'id="compose"' in chat.text and chat.headers["cache-control"] == "no-store"
     info = (await demo.client.get("/api/clinic/harbour/info")).json()
     assert info["name"] == "Harbour Health Clinic" and info["slots"]
     bad = await demo.client.post(
