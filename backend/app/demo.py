@@ -97,6 +97,14 @@ async def _json(request: Request) -> dict[str, JsonValue]:
 # ---------------------------------------------------------------------------
 
 
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _page(name: str) -> FileResponse:
+    """A demo page. no-store so browsers never show a copy from before the last deploy."""
+    return FileResponse(STATIC / name, headers=NO_STORE)
+
+
 @router.get("/", response_class=HTMLResponse, include_in_schema=False)
 async def index(services: ServicesDep) -> str:
     _require_demo(services)
@@ -120,13 +128,13 @@ async def index(services: ServicesDep) -> str:
 @router.get("/phone", include_in_schema=False)
 async def phone(services: ServicesDep) -> FileResponse:
     _require_demo(services)
-    return FileResponse(STATIC / "phone.html")
+    return _page("phone.html")
 
 
 @router.get("/dashboard", include_in_schema=False)
 async def dashboard(services: ServicesDep) -> FileResponse:
     _require_demo(services)
-    return FileResponse(STATIC / "dashboard.html")
+    return _page("dashboard.html")
 
 
 # ---------------------------------------------------------------------------
@@ -182,7 +190,7 @@ async def transcript(request: Request, services: ServicesDep) -> Body:
 @router.get("/mail", include_in_schema=False)
 async def mail_page(services: ServicesDep) -> FileResponse:
     _require_demo(services)
-    return FileResponse(STATIC / "mail.html")
+    return _page("mail.html")
 
 
 @router.get("/api/mail")
